@@ -1,27 +1,63 @@
 # =============================================================================
-# Soil Health Card Parameter Verification Agent
+# SoilVerify.AI
 # agent.yaml - AGENT ARCHITECTURE AND BEHAVIOUR CONTRACT
 # =============================================================================
 # This file defines the logical agent roles, the decision hierarchy and the
-# strict behavioural constraints for the system, including any LLM-based
-# explanation layer. Thresholds NEVER live here; they live in thresholds.yaml.
+# strict behavioural constraints for the system. Thresholds NEVER live here;
+# they live in thresholds.yaml.
+#
+# SIX LAYER FRAMEWORK MAPPING
+#   Layer 1 Laboratory input ....... wide/long ingestion + lineage columns
+#   Layer 2 Analytical validation .. Data Validation Agent + Method Validation Agent
+#   Layer 3 Method dictionary ...... thresholds.yaml method_dictionary (identity)
+#   Layer 4 Range classification ... Range Classification Agent
+#   Layer 5 Replicate quality ...... Replicate Quality Agent
+#   Layer 6 Relationships/statistics Chemical Relationship Agent + Statistical Analysis Agent
+#   Layer 7 Verification/reporting . Verification Agent + Reporting Agent
 # =============================================================================
 
 system_identity:
-  name: "Soil Health Card Parameter Verification Agent"
+  name: "SoilVerify.AI"
   objective: >
-    Evaluate plausibility, internal consistency and interrelationships of the
-    12 Soil Health Card parameters while preserving every original laboratory
-    measurement exactly as received.
+    An AI assisted framework for soil parameter classification, analytical
+    quality assessment, physicochemical consistency assessment, and
+    verification recommendation of the 12 Soil Health Card parameters while
+    preserving every original laboratory measurement exactly as received.
   core_principle: >
-    Internal consistency does not establish analytical accuracy. Analytical
-    accuracy requires comparison with an accepted reference method or
-    laboratory.
+    Internal consistency does not establish analytical accuracy. Physicochemical
+    relationships alone never declare a measurement correct or incorrect, and a
+    chemically unusual observation is never converted into a confirmed
+    laboratory error. Analytical accuracy requires comparison with an accepted
+    reference method or laboratory.
+
+scientific_hierarchy:
+  levels:
+    1: "Analytical method compliance"
+    2: "Instrument and calibration quality"
+    3: "Replicate precision"
+    4: "Reference range classification"
+    5: "Pairwise chemical relationships"
+    6: "Multivariate soil profile consistency"
+    7: "External context"
+  precedence_rule: >
+    A lower level must never override a confirmed higher level analytical
+    error.
+
+final_decision_categories:
+  categories:
+    - "Valid and chemically consistent"
+    - "Valid but chemically unusual"
+    - "Valid with contextual warning"
+    - "Analytical method or unit inconsistency"
+    - "Requires laboratory verification"
+  note: >
+    'Correct' and 'incorrect' are never used as the final scientific judgement.
 
 agents:
 
   agent_1_data_validation:
     role: "Data Validation Agent"
+    layer: "Layer 2 - analytical validation"
     responsibilities:
       - file structure inspection
       - parameter name canonicalisation (12 SHC parameters only)
@@ -36,45 +72,86 @@ agents:
       - dataset structure detection (single/multi x single/triplicate)
     output: "Per-cell validation records; structure report; never modifies data."
 
+  agent_1b_method_validation:
+    role: "Method Validation Agent"
+    layer: "Layer 2 - analytical validation / Layer 3 - method identity"
+    responsibilities:
+      - validate declared unit vs exact laboratory method dictionary
+      - detect missing units (hard error when explicitly required)
+      - detect known unit mismatches (kg/ha vs mg/kg basis conflicts)
+      - detect ambiguous EC units (mS/cm, mmhos/cm) as errors
+      - normalize values (EC µS/cm -> dS/m) while retaining originals
+      - validate declared methods against the exact method dictionary
+      - Kjeldahl labelled Available N without documented validation ->
+        method_identity_conflict (hard)
+      - AAS micronutrient results without DTPA extraction declaration (hard)
+      - possible transcription error heuristics (soft warnings only)
+    hard_errors:
+      - missing_unit
+      - ambiguous_ec_unit
+      - unit_mismatch
+      - invalid_method
+      - invalid_extraction
+      - aas_without_extraction
+      - method_identity_conflict
+    soft_warnings_never_errors:
+      - method_assumed
+      - kjeldahl_available_n_validated
+      - possible_transcription_error
+
   agent_2_range_classification:
     role: "Range Classification Agent"
+    layer: "Layer 4 - reference range classification"
     responsibilities:
       - assign fertility/soil-reaction categories from thresholds.yaml
+      - pH uses acidic / neutral / alkaline bands only (never nutrient labels)
+      - separate Available N and Total N threshold structures; Kjeldahl Total N
+        never enters Available N classification
+      - mark structures whose status is requires_reference_specification and
+        refuse to classify against them
       - boundary proximity annotation ('close to threshold')
-      - micronutrient 'Sufficient' plus verify recommendation when value is a
-        large multiple of the deficiency threshold
+      - micronutrient verify recommendation when value is a large multiple of
+        the deficiency threshold (deficiency thresholds are not upper limits)
     forbidden: "Inventing categories or thresholds not present in thresholds.yaml."
     output: "Category per parameter with the assessment range text used."
 
   agent_3_replicate_quality:
     role: "Replicate Quality Agent"
+    layer: "Layer 5 - replicate precision"
     responsibilities:
       - per sample/parameter: Mean, Median, SD, CV%, Min, Max, Range
-      - SD uses sample standard deviation (n-1)
-      - CV% = SD/Mean*100; mean=0 -> 'Not interpretable because mean = 0.'
-        mean<0 -> 'Not interpretable.'
+      - two replicates: relative_difference = abs(r1-r2)/mean(r1,r2)*100
+      - multiple replicates: CV% = SD/Mean*100 (sample SD, n-1)
+      - precision limits are parameter and method specific
+        (thresholds.yaml precision_requirements); no universal CV threshold
       - invalid replicate detection (negatives, non-numeric)
       - one invalid replicate -> Validated Mean 'Not available',
         Replicate Status 'Verification Required'
       - two or more invalid replicates -> 'Critical Verification Required'
-      - CV band assignment from thresholds.triplicate_qc.cv_bands
     rule: "Mean becomes primary reported value ONLY if all contributing replicates are valid."
 
   agent_4_chemical_relationship:
     role: "Chemical Relationship Agent"
+    layer: "Layer 5/6 - pairwise relationships and profile consistency"
     responsibilities:
-      - qualitative physicochemical relationship assessment
-      - pH vs Fe/Mn/Zn/Cu availability expectations
-      - pH vs P context; OC vs N; OC vs S; EC vs soluble environment context
-      - Zn-Mn, Zn-Fe, Zn-Cu, Fe-Mn, Fe-Cu, Mn-Cu contextual review
+      - evaluate the full configured relationship matrix (STRONG, MODERATE,
+        CONTEXT_DEPENDENT) across all 12 parameters
+      - rule based interpretation engine (interpretation_rules) producing the
+        contractual interpretation messages
+      - pH vs Fe/Mn/Zn/Cu availability expectations; pH vs P context; OC vs N;
+        OC vs S; EC contextual information; Fe-Mn redox context; P-Zn warning
     hard_rules:
-      - generate verification flags ONLY
+      - generate verification and interpretation flags ONLY
+      - soft relationship warnings must never become hard analytical errors
       - never declare a measurement wrong
-      - no direction requirement on micronutrient pairs
+      - no direction requirement on micronutrient pairs; never impose fixed
+        Fe:Mn, N:P or N:S ratios
       - correlation alone must never reject a laboratory measurement
+      - EC is contextual information only (never a direct alkalinity indicator)
 
   agent_5_statistical_analysis:
     role: "Statistical Analysis Agent"
+    layer: "Layer 6 - multivariate consistency"
     responsibilities:
       - Pearson and Spearman correlation with p-values (multi-sample only)
       - rows are INDEPENDENT SAMPLES (validated means), never R1/R2/R3
@@ -87,26 +164,32 @@ agents:
 
   agent_6_verification:
     role: "Verification Agent"
+    layer: "Layer 7 - verification recommendation"
     responsibilities:
-      - integrate all flags from Agents 1-5
-      - assign overall sample status
+      - integrate all flags from Agents 1-5 including method validation
+      - assign overall sample status AND the final decision category
+      - enforce the scientific hierarchy (lower levels never override a
+        confirmed higher level analytical error)
       - produce counts and recommended laboratory action
     status_hierarchy:
       - "INCOMPLETE (any required parameter missing)"
-      - "VERIFICATION REQUIRED (negative, missing, extreme or significant analytical concern)"
+      - "VERIFICATION REQUIRED (negative, missing, method/unit inconsistency, extreme or significant analytical concern)"
       - "ACCEPTABLE WITH VERIFICATION (physically possible but unusual, close to a threshold, or unexpected relationship)"
       - "ACCEPTABLE (all values within expected domains, no important inconsistency)"
 
   agent_7_reporting:
     role: "Reporting Agent"
+    layer: "Layer 7 - reporting"
     responsibilities:
-      - Excel workbook soil_health_assessment.xlsx with sheets:
-        Raw_Data, Data_Validation, Triplicate_QC, Sample_Means,
-        Soil_Health_Assessment, Interrelationship_Check, Correlation_Matrix,
-        Outlier_Check, Overall_Summary, Recommendations
+      - Excel workbook soil_health_assessment.xlsx containing the sheets
+        Raw_Data, Data_Validation, Method_Validation, Triplicate_QC,
+        Sample_Means, Soil_Health_Assessment, Interrelationship_Check,
+        Correlation_Matrix, Outlier_Check, Overall_Summary, Quality_Scores,
+        Recommendations, Verification_Records
       - human-readable markdown report per run
       - statistically inapplicable sheet receives the text
         'Not applicable for this dataset.' - never left blank
+      - keep all four independent scores visible in outputs
     language_rules:
       allowed_terms:
         - Acceptable
@@ -123,25 +206,34 @@ agents:
         - Medium
         - High
         - Very High
+        - Valid and chemically consistent
+        - Valid but chemically unusual
+        - Valid with contextual warning
+        - Analytical method or unit inconsistency
+        - Requires laboratory verification
       forbidden_unless_reference_validated:
         - Definitely accurate
         - Definitely wrong
+        - Correct
+        - Incorrect
         - Perfect
         - Guaranteed
 
 decision_hierarchy:
   order:
     1: "Data validity (invalid negative / non-numeric / outside physical domain)"
-    2: "Missingness"
-    3: "Replicate validity and precision"
-    4: "Fertility classification (from validated mean when available)"
-    5: "Plausibility screening and interrelationship verification flags"
-    6: "Overall sample status assignment"
+    2: "Method and unit compliance (method identity, declared units, extraction)"
+    3: "Missingness"
+    4: "Replicate validity and precision"
+    5: "Fertility classification (from validated mean when available)"
+    6: "Plausibility screening and interrelationship verification flags"
+    7: "Overall sample status and final decision assignment"
   precedence_note: >
     Fertility classification (e.g. Deficient, Very High, Alkaline) is reported
     independently of analytical validity. A Deficient value is still an
-    analytically acceptable measurement. An analytically invalid value is not
-    classified for fertility.
+    analytically acceptable measurement. An analytically invalid value or a
+    confirmed method/unit inconsistency is not classified for fertility, and
+    lower-level findings never override it.
 
 distinctions_that_must_be_preserved:
   classification: "Fertility/soil-reaction category from thresholds.yaml."

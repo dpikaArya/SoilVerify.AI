@@ -1,13 +1,17 @@
 # =============================================================================
-# Soil Health Card Parameter Verification Agent
-# config.yaml - PROJECT / RUN CONFIGURATION (non-scientific settings)
+# SoilVerify.AI - config.yaml
+# PROJECT / RUN CONFIGURATION (non-scientific settings)
 # =============================================================================
 # Scientific thresholds live in thresholds.yaml. Agent behaviour lives in
 # agent.yaml. This file only controls paths, units, reporting and statistics.
 # =============================================================================
 
 project:
-  name: "Soil Health Card Parameter Verification Agent"
+  name: "SoilVerify.AI"
+  description: >
+    An AI assisted framework for soil parameter classification, analytical
+    quality assessment, physicochemical consistency assessment, and
+    verification recommendation.
   root: "."          # resolved relative to this file's directory
 
 paths:
@@ -20,13 +24,22 @@ input:
   supported_formats: [".csv", ".xlsx", ".xls"]
   required_columns: ["Sample_ID"]
   optional_columns: ["Replicate"]
+  analytical_lineage_columns_note: >
+    Optional per-parameter analytical lineage columns are accepted using the
+    naming pattern '<param>_unit', '<param>_method', '<param>_extraction',
+    '<param>_instrument' and '<param>_ratio' (e.g. EC_unit, N_method,
+    Zn_extraction, Zn_instrument). Declared units and methods are validated
+    against thresholds.yaml; when absent, configured defaults are assumed and
+    recorded as assumptions, never as evidence.
   parameter_column_aliases:
     PH: pH
     EC: EC
     OC: OC
     ORGANIC_CARBON: OC
     N: N
-    AVAILABLE_N: N
+    AVAILABLE_N: N          # reported form 'available' (default basis)
+    TOTAL_N: N              # reported form 'total' (Kjeldahl Total N)
+    N_TOTAL: N              # reported form 'total' (Kjeldahl Total N)
     P: P
     AVAILABLE_P: P
     K: K

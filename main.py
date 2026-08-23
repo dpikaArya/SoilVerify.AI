@@ -72,7 +72,7 @@ def run_one(df_raw, thresholds, config, label, output_dir=None,
         from analysis.reference_validation import validate_against_reference
 
         ref_raw = read_input(Path(reference_path))
-        ref_canon, _, _ = canonicalise_columns(ref_raw, config)
+        ref_canon, _, _, _ = canonicalise_columns(ref_raw, config)
         result["reference_result"] = validate_against_reference(
             result["replicate_qc"]["validated_means_df"], ref_canon,
             thresholds=thresholds, config=config)

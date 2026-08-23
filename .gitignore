@@ -1,0 +1,31 @@
+# Python bytecode and caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment / secrets
+.env
+.env.*
+
+# Logs
+*.log
+
+# Generated reports (reproducible from data/ + configs)
+reports/
+
+# Local development tooling (opencode)
+.opencode/
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+
+# OS artifacts
+Thumbs.db
+.DS_Store

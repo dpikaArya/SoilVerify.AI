@@ -51,15 +51,27 @@
 
 metadata:
   file: thresholds.yaml
-  version: "1.1.0"
+  version: "2.0.0"
   created: "2026-08-22"
   status: "Supplied by project owner - subject to laboratory confirmation"
+  framework_name: "SoilVerify.AI"
   scope: >
     Fertility classification, deficiency screening, replicate precision QC and
     plausibility screening for the 12 Soil Health Card parameters. These are
     interpretation and screening aids. They are not universal analytical
     acceptance limits and do not establish analytical accuracy.
   changelog:
+    - version: "2.0.0"
+      date: "2026-08-23"
+      change: >
+        SoilVerify.AI six-layer upgrade: exact laboratory method dictionary,
+        method identity as a first class variable (Kjeldahl = Total N default),
+        separate Available N / Total N threshold structures, unit normalization
+        policy (EC uS/cm to dS/m, ppm equivalent mg/kg, kg/ha never converted),
+        common sample preparation lineage, full cross parameter relationship
+        matrix with strength levels, rule based interpretation engine, QC and
+        precision requirement registries, four independent scores and final
+        decision categories.
     - version: "1.1.0"
       date: "2026-08-23"
       change: >
@@ -112,15 +124,14 @@ parameters:
     categories:
       - name: "Acidic"
         rule: "value < 6.5"
-      - name: "Normal"
+      - name: "Neutral"
         rule: "6.5 <= value <= 8.7"
       - name: "Alkaline"
-        rule: "8.7 < value <= 9.3"
+        rule: "value > 8.7"
         note: >
-          Supplied as 8.8-9.3 at one-decimal resolution; continuous coverage
-          starts immediately above 8.70.
-      - name: "Alkali, Sodic"
-        rule: "value > 9.3"
+          Supplied as Alkaline 8.8-9.3 and Alkali/Sodic above 9.3 at one-decimal
+          resolution; continuous coverage starts immediately above 8.70. Values
+          above 9.3 additionally warrant a sodicity review (EC context).
 
   EC:
     label: "Electrical conductivity"
@@ -166,17 +177,45 @@ parameters:
         rule: "value > 0.75 %"
 
   N:
-    label: "Available nitrogen"
+    label: "Nitrogen"
     unit: "kg/ha"
-    analytical_method: "NOT SPECIFIED - commonly alkaline permanganate distillation; record method with result"
+    analytical_method: "NOT SPECIFIED - record method with result (Kjeldahl = Total N; alkaline permanganate = Available N)"
     reference_framework: "Supplied Soil Health Card framework"
     physical_domain: [0.0, null]
     zero_policy: "verify - confirm against method reporting limit"
     method_dependent: true
     method_dependence_note: >
-      'Available' N is an availability index; the band edges depend on the
-      index method (e.g. alkaline permanganate). Complete analytical_method
-      before publication.
+      METHOD IDENTITY CRITICAL. Kjeldahl determines TOTAL nitrogen by default.
+      Available N is an availability index determined by index methods such as
+      alkaline permanganate distillation. A Kjeldahl result labelled Available N
+      is a method identity conflict unless the configuration explicitly records
+      that the laboratory's Kjeldahl procedure has been validated for reported
+      Available N (see method_identity_policy).
+    # Default classification basis for a plain 'N' column is AVAILABLE N,
+    # matching the supplied Soil Health Card framework bands below.
+    default_form: "available"
+    forms:
+      available:
+        label: "Available nitrogen"
+        threshold_status: "supplied_by_project_owner"
+        source: "Supplied Soil Health Card framework"
+        categories:
+          - name: "Low"
+            rule: "value < 272 kg/ha"
+          - name: "Medium"
+            rule: "272 <= value <= 544 kg/ha"
+          - name: "High"
+            rule: "value > 544 kg/ha"
+      total:
+        label: "Total nitrogen (Kjeldahl)"
+        threshold_status: "requires_reference_specification"
+        source: null
+        note: >
+          No authoritative Total N fertility band has been supplied to this
+          project. Values are reported without fertility classification until a
+          reference specification is supplied. Kjeldahl Total N must NEVER enter
+          the Available N classification.
+        categories: []
     categories:
       - name: "Low"
         rule: "value < 272 kg/ha"
@@ -444,7 +483,7 @@ plausibility_screening:
 interrelationship_flags:
   high_ph_high_micronutrient:
     applies_to: [Fe, Mn, Zn, Cu]
-    trigger: "pH Alkaline or Alkali/Sodic AND micronutrient flagged by verify multiplier"
+    trigger: "pH Alkaline AND micronutrient flagged by verify multiplier"
     message: >
       Alkaline soil reaction generally reduces availability of this element,
       yet the measured value is well above its deficiency threshold. Verify
@@ -467,3 +506,548 @@ interrelationship_flags:
     message: >
       High organic carbon with deficient S is possible; treat as agronomic
       observation. Not classified as an error.
+
+# ===========================================================================
+# SoilVerify.AI SCIENTIFIC EXTENSIONS (v2.0.0)
+# Method identity, unit normalization, relationships, precision, QC, scoring.
+# Everything below is CONFIGURATION. No threshold below may be hard coded in
+# Python. Values marked requires_reference_specification MUST NOT be treated
+# as scientific truth and MUST NOT be replaced with invented numbers.
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# EXACT LABORATORY METHOD DICTIONARY (Layer 2 - method identity)
+# ---------------------------------------------------------------------------
+method_dictionary:
+  note: >
+    Exact laboratory methods accepted by the framework. Method identity is a
+    first class variable. A result whose declared method is not listed here
+    for that parameter raises invalid_method unless the method registry is
+    extended by the laboratory.
+  pH:
+    reported_parameter: "Soil reaction (pH)"
+    method: "potentiometric"
+    principle: "soil to water suspension"
+    soil_solution_ratio: "1:2"
+    instrument: "calibrated pH meter"
+    unit: "unitless"
+    aliases: ["potentiometry", "ph meter"]
+  EC:
+    reported_parameter: "Electrical conductivity"
+    method: "conductometric"
+    principle: "soil to water extract"
+    soil_solution_ratio: "1:2"
+    instrument: "conductivity meter"
+    unit: "µS/cm"
+    reporting_unit_note: >
+      µS/cm is the laboratory reporting unit; dS/m normalization is supported
+      internally (1 dS/m = 1000 µS/cm). Interpretive bands are configured for
+      the 1:2 µS/cm basis only.
+    aliases: ["conductometry", "conductivity meter", "ec meter"]
+  OC:
+    reported_parameter: "Organic carbon"
+    method: "Walkley and Black"
+    principle: "wet oxidation using potassium dichromate and sulfuric acid"
+    unit: "%"
+    aliases: ["walkley-black", "walkley black", "wb", "wet oxidation"]
+  N:
+    reported_parameter_default: "Total nitrogen"
+    method: "Kjeldahl assembly"
+    principle: "digestion, conversion to ammonium, distillation and quantitative determination"
+    unit: "kg/ha"
+    total_n_by_default: true
+    aliases: ["kjeldahl", "kjeldahl assembly", "macro kjeldahl", "micro kjeldahl"]
+    available_n_index_method: "alkaline permanganate distillation"
+    available_n_index_aliases: ["alkaline permanganate", "subbiah aslam", "kmno4", "alkaline kmno4"]
+  P:
+    reported_parameter: "Available phosphorus"
+    method: "Olsen"
+    extraction_method: "sodium bicarbonate"
+    principle: "bicarbonate extraction followed by colorimetric or spectrophotometric molybdenum blue determination"
+    applicability: "particularly neutral to alkaline soils"
+    unit: "kg/ha"
+    aliases: ["olsen", "olsen p", "sodium bicarbonate", "nahco3"]
+  K:
+    reported_parameter: "Available potassium"
+    method: "neutral normal ammonium acetate extraction"
+    instrument: "flame photometer"
+    unit: "kg/ha"
+    aliases: ["ammonium acetate", "neutral ammonium acetate", "nh4oac", "flame photometry"]
+  S:
+    reported_parameter: "Available sulphur"
+    method: "calcium chloride extraction"
+    determination: "turbidimetric"
+    unit: "ppm or mg/kg"
+    aliases: ["cacl2", "calcium chloride", "turbidimetry"]
+  Zn:
+    reported_parameter: "Available zinc"
+    method: "DTPA extraction"
+    instrument: "AAS"
+    unit: "mg/kg"
+    requires_extraction_with_instrument: true
+    aliases: ["dtpa", "dtpa-aas", "dtpa aas"]
+  Fe:
+    reported_parameter: "Available iron"
+    method: "DTPA extraction"
+    instrument: "AAS"
+    unit: "mg/kg"
+    requires_extraction_with_instrument: true
+    aliases: ["dtpa", "dtpa-aas", "dtpa aas"]
+  Cu:
+    reported_parameter: "Available copper"
+    method: "DTPA extraction"
+    instrument: "AAS"
+    unit: "mg/kg"
+    requires_extraction_with_instrument: true
+    aliases: ["dtpa", "dtpa-aas", "dtpa aas"]
+  Mn:
+    reported_parameter: "Available manganese"
+    method: "DTPA extraction"
+    instrument: "AAS"
+    unit: "mg/kg"
+    requires_extraction_with_instrument: true
+    aliases: ["dtpa", "dtpa-aas", "dtpa aas"]
+  B:
+    reported_parameter: "Available boron"
+    method: "hot water extraction"
+    determination: "colorimetric"
+    reagent: "azomethine H"
+    unit: "mg/kg or ppm"
+    aliases: ["hot water", "hot water extraction", "azomethine h"]
+
+method_identity_policy:
+  kjeldahl_total_n_by_default: true
+  kjeldahl_available_n_requires_validation: true
+  laboratory_kjeldahl_validated_for_available_n: false   # flip ONLY with documented validation
+  conflict_code: "method_identity_conflict"
+  conflict_action: >
+    Verify whether the laboratory intended Total N or Available N. Do not
+    silently reinterpret the result. Kjeldahl generally determines total
+    nitrogen; do not classify a Kjeldahl result with Available N fertility
+    bands while the conflict stands.
+  aas_micronutrient_rule: >
+    An AAS micronutrient result must carry the DTPA extraction declaration;
+    an AAS result without a required extraction method is an analytical
+    method inconsistency.
+  assumed_method_note: >
+    When no method is supplied for a parameter, the framework assumes the
+    dictionary default method and records method_assumed=true. The assumption
+    is informational, not evidence.
+
+# ---------------------------------------------------------------------------
+# METHOD SPECIFIC METADATA TEMPLATES (analytical lineage requirements)
+# Each template lists the metadata a laboratory record should retain. Missing
+# optional metadata is recorded but never invents data.
+# ---------------------------------------------------------------------------
+method_metadata_templates:
+  pH: [sample_mass, water_volume, soil_solution_ratio, equilibration_time,
+       mixing_procedure, pH_meter_id, calibration_buffers, calibration_date,
+       temperature, replicates]
+  EC: [sample_mass, water_volume, soil_solution_ratio, extraction_procedure,
+       extraction_time, conductivity_meter_id, cell_constant,
+       calibration_standard, temperature_compensation, reported_unit, replicates]
+  OC: [sample_mass, reagent_batch, oxidant_concentration, acid_concentration,
+       digestion_conditions, titration_or_colorimetric_procedure, blank,
+       standard_control, replicates]
+  N: [sample_mass, digestion_procedure, catalyst, acid_system,
+      digestion_temperature, digestion_endpoint, distillation_conditions,
+      receiving_solution, measurement_method, blank, standard_recovery,
+      replicates]
+  P: [sample_mass, extractant_concentration, extraction_ratio, shaking_time,
+      filtration, colour_development_conditions, wavelength,
+      calibration_standards, blank, replicates]
+  K: [sample_mass, extractant_concentration, soil_extractant_ratio,
+      extraction_time, filtration, flame_photometer_id,
+      calibration_standards, emission_response, blank, replicates]
+  S: [sample_mass, CaCl2_concentration, extraction_ratio, shaking_time,
+      filtration, turbidity_reagent, reaction_time, wavelength,
+      calibration_standards, blank, replicates]
+  DTPA_micronutrients: [sample_mass, DTPA_composition, extractant_pH,
+                        soil_extractant_ratio, shaking_time, filtration,
+                        AAS_instrument, element_specific_wavelength, lamp_type,
+                        calibration_standards, blank, QC_standard, replicates,
+                        detection_limit]
+  B: [sample_mass, extraction_water_volume, extraction_temperature,
+      extraction_time, filtration, azomethine_H_reagent, reaction_conditions,
+      wavelength, boron_standards, blank, replicates, detection_limit]
+
+# ---------------------------------------------------------------------------
+# COMMON SAMPLE PREPARATION LINEAGE (Layer 1 context)
+# ---------------------------------------------------------------------------
+common_sample_preparation:
+  steps:
+    - representative_sampling
+    - removal_of_stones
+    - removal_of_roots_and_plant_residues
+    - controlled_air_drying
+    - gentle_crushing
+    - laboratory_specified_sieving
+    - thorough_mixing
+    - labelled_storage
+    - unique_sample_id
+    - sample_metadata_recording
+  parameter_override_allowed: true
+  override_note: >
+    Preparation steps are common lineage, not forced conditions: where a
+    parameter specific SOP requires different handling (e.g. air drying vs
+    field moisture), the SOP takes precedence and the deviation must be
+    recorded in sample metadata.
+
+# ---------------------------------------------------------------------------
+# UNIT NORMALIZATION POLICY (original units are ALWAYS retained)
+# ---------------------------------------------------------------------------
+unit_normalization_rules:
+  store_original: true
+  silent_conversion_allowed: false
+  EC:
+    reporting_unit: "µS/cm"
+    normalized_unit: "dS/m"
+    factor_definition: "1 dS/m = 1000 µS/cm"
+    conversions:
+      - from: "µS/cm"
+        to: "dS/m"
+        operation: "divide_by_1000"
+      - from: "uS/cm"
+        to: "dS/m"
+        operation: "divide_by_1000"
+        note: "ASCII spelling of µS/cm"
+      - from: "mS/cm"
+        to: "dS/m"
+        operation: "multiply_by_1"
+        status: "requires_reference_specification"
+        note: >
+          mS/cm is numerically equal to dS/m but is treated here as an
+          ambiguous EC unit requiring laboratory confirmation before any
+          conversion is trusted.
+    ambiguous_units_as_error: ["mS/cm", "mmhos/cm", ""]
+  micronutrients:
+    equivalent_pairs: [["mg/kg", "ppm"]]
+    equivalence_scope: "dilute solid soil concentrations"
+    retains_original_unit: true
+  S:
+    supported_units: ["ppm", "mg/kg"]
+    equivalence: "ppm numerically equals mg/kg for dilute solid soil concentrations"
+    retains_original_unit: true
+  N_P_K_mass_basis:
+    kg_per_ha_and_mg_kg_distinct: true
+    conversion_allowed_without_record: false
+    reason: >
+      Converting kg/ha to mg/kg requires assumptions about soil depth, bulk
+      density and reporting basis. The framework never silently converts
+      kg/ha to mg/kg; classification uses the value in its declared unit.
+  pH_OC:
+    fixed_units: {pH: "dimensionless", OC: "%"}
+
+# ---------------------------------------------------------------------------
+# CROSS PARAMETER RELATIONSHIP ENGINE (relationship levels and weights)
+# ---------------------------------------------------------------------------
+relationship_engine:
+  relationship_levels: ["STRONG", "MODERATE", "CONTEXT_DEPENDENT"]
+  weights:
+    strong: 1.0
+    moderate: 0.6
+    context_dependent: 0.3
+  weights_status: >
+    Configurable laboratory validation parameters used only for aggregating
+    the Relationship Consistency Score. They are NOT scientific constants;
+    require validation before routine interpretive use.
+  assessment_mode: "plausibility_assessment"
+  deterministic_equations_forbidden: true
+  matrix:
+    STRONG:
+      - [pH, Zn]
+      - [pH, Fe]
+      - [pH, Mn]
+      - [pH, Cu]
+      - [pH, P]
+      - [OC, N]
+      - [OC, S]
+      - [P, Zn]
+    MODERATE:
+      - [OC, Zn]
+      - [OC, Cu]
+      - [OC, Fe]
+      - [OC, Mn]
+      - [OC, B]
+      - [N, S]
+      - [N, P]
+      - [N, K]
+      - [OC, P]
+      - [OC, K]
+      - [Fe, Mn]
+    CONTEXT_DEPENDENT:
+      - [pH, K]
+      - [pH, S]
+      - [pH, B]
+      - [EC, N]
+      - [EC, P]
+      - [EC, K]
+      - [EC, S]
+      - [EC, Zn]
+      - [EC, Fe]
+      - [EC, Mn]
+      - [EC, Cu]
+      - [EC, B]
+      - [B, Zn]
+      - [B, Fe]
+      - [B, Mn]
+      - [B, Cu]
+      - [Zn, Cu]
+  pair_logic:
+    pH_Zn: >
+      Increasing pH generally decreases Zn availability. High pH plus low Zn
+      is chemically plausible. High pH plus high Zn is possible and must not
+      automatically be rejected.
+    pH_Fe: >
+      Increasing pH generally decreases Fe availability. High pH plus low Fe
+      is chemically plausible. Do not declare high Fe at high pH erroneous.
+    pH_Mn: >
+      Increasing pH generally decreases Mn availability; redox conditions
+      modify this relationship. High pH plus low Mn is chemically plausible.
+    pH_Cu: >
+      Increasing pH can reduce Cu availability; OC can modify Cu behaviour.
+      High pH plus low Cu is plausible.
+    pH_B: >
+      B response to pH is weaker and context dependent; do not force B into
+      the same rule as Zn, Fe, Mn and Cu.
+    OC_N: >
+      One of the strongest relationships. Low OC plus low N is a plausible
+      pattern; high OC does not guarantee high N.
+    OC_S: >
+      OC is an important sulfur reservoir; low OC plus low S is plausible.
+    P_Zn: >
+      High P plus low Zn can indicate a potential P induced Zn constraint.
+      Generate a warning, not an error.
+    Fe_Mn: >
+      Both respond strongly to redox conditions which are NOT measured here;
+      unusual Fe-Mn patterns are contextual. Never impose a fixed Fe:Mn ratio.
+    Zn_Cu: >
+      Both respond to adsorption and organic matter; do not require
+      proportional concentrations.
+    EC_context: >
+      EC represents total soluble ionic conductivity. High EC does not prove
+      high N, P, K or micronutrients; low EC does not prove deficiency. Use
+      EC primarily as contextual information.
+    pH_EC: >
+      High EC does not imply high pH and high pH does not imply high EC. High
+      pH plus high EC should trigger salinity or alkalinity consistency
+      review. Never treat EC as a direct alkalinity indicator.
+    pH_OC: >
+      OC influences buffering and nutrient cycling; high OC does not
+      necessarily mean acidic soil. Contextual relationship.
+    pH_N: >
+      pH influences N mineralization and nitrification; interpret N with pH
+      and OC. Low OC plus low N is plausible.
+    pH_P: >
+      Very acidic and very alkaline conditions can reduce P availability
+      through different mechanisms; high P at alkaline pH remains possible.
+      Plausibility relationship, not a hard rule.
+    pH_K: "Do not predict K from pH; contextual interpretation only."
+    pH_S: >
+      Interpret S with pH and OC; no deterministic rule.
+    OC_P: "Organic matter contributes to P cycling; moderate, non deterministic."
+    OC_K: >
+      Organic matter can improve K retention; mineralogy and clay strongly
+      modify this relationship.
+    OC_micronutrients: >
+      OC can increase retention and modify availability of Zn, Fe, Cu, Mn and
+      B; direction and strength depend on soil chemistry. Weaker weights apply
+      to B.
+    N_P: >
+      N and P support biomass production but measured concentrations can vary
+      independently; never impose a fixed N:P ratio.
+    N_K: "Nutrient balance only; concentrations are not expected to move together."
+    N_S: >
+      Both required for protein synthesis; low N plus low S can indicate
+      broader nutrient limitation. Never impose a fixed numerical N:S ratio.
+    B_separate: >
+      Treat B separately from metallic micronutrients; use weaker relationship
+      weights.
+
+# ---------------------------------------------------------------------------
+# RULE BASED INTERPRETATION RULES (verification / interpretation flags ONLY)
+# Messages below are contractual wording rendered in reports.
+# ---------------------------------------------------------------------------
+interpretation_rules:
+  high_ph_low_zn:
+    trigger: {param_a: {name: pH, condition: category_in, values: ["Alkaline"]},
+              param_b: {name: Zn, condition: category_in, values: ["Deficient"]}}
+    level: STRONG
+    message: "Chemically plausible micronutrient constraint pattern."
+  high_ph_low_fe:
+    trigger: {param_a: {name: pH, condition: category_in, values: ["Alkaline"]},
+              param_b: {name: Fe, condition: category_in, values: ["Deficient"]}}
+    level: STRONG
+    message: "Potential Fe availability constraint under alkaline conditions."
+  high_ph_low_mn:
+    trigger: {param_a: {name: pH, condition: category_in, values: ["Alkaline"]},
+              param_b: {name: Mn, condition: category_in, values: ["Deficient"]}}
+    level: STRONG
+    message: "Potential Mn availability constraint under alkaline conditions."
+  high_ph_low_cu:
+    trigger: {param_a: {name: pH, condition: category_in, values: ["Alkaline"]},
+              param_b: {name: Cu, condition: category_in, values: ["Deficient"]}}
+    level: STRONG
+    message: "Potential Cu availability constraint under alkaline conditions."
+  low_oc_low_n:
+    trigger: {param_a: {name: OC, condition: category_in, values: ["Low"]},
+              param_b: {name: N, condition: category_in, values: ["Low"]}}
+    level: STRONG
+    message: "Consistent low organic carbon and nitrogen status."
+  low_oc_low_s:
+    trigger: {param_a: {name: OC, condition: category_in, values: ["Low"]},
+              param_b: {name: S, condition: category_in, values: ["Deficient"]}}
+    level: STRONG
+    message: "Potential low organic matter and sulfur status."
+  high_p_low_zn:
+    trigger: {param_a: {name: P, condition: category_in, values: ["High", "Very High"]},
+              param_b: {name: Zn, condition: category_in, values: ["Deficient"]}}
+    level: STRONG
+    message: "Potential P Zn interaction requiring agronomic interpretation."
+    severity: warning_not_error
+  unusual_fe_mn:
+    trigger:
+      type: fe_mn_divergence
+      description: >
+        One of Fe/Mn Deficient while the other is at or above twice its
+        deficiency screening threshold, or both flagged by the micronutrient
+        verify multiplier under contradictory availability expectations.
+    level: MODERATE
+    message: "Review soil redox and drainage context if available."
+  high_ph_high_ec:
+    trigger: {param_a: {name: pH, condition: category_in, values: ["Alkaline"]},
+              param_b: {name: EC, condition: category_not_in, values: ["Normal"]}}
+    level: CONTEXT_DEPENDENT
+    message: "Review salinity and alkalinity context."
+
+# ---------------------------------------------------------------------------
+# ANALYTICAL QUALITY CONTROL REQUIREMENTS (QC fields tracked per record)
+# ---------------------------------------------------------------------------
+qc_requirements:
+  fields:
+    blank: {requirement: recommended}
+    calibration: {requirement: required}
+    reference_standard: {requirement: recommended}
+    replicate: {requirement: recommended}
+    instrument_stability: {requirement: recommended}
+    detection_limit: {requirement: recommended}
+    unit: {requirement: required}
+    method: {requirement: required}
+    extraction: {requirement: required_where_applicable}
+    sample_identity: {requirement: required}
+  confidence_weights:
+    configured: false
+    status: >
+      No arbitrary numerical analytical-confidence weights are assigned. If
+      the laboratory later supplies justified weights they must be entered
+      here as configurable laboratory validation parameters.
+    blank_calibration_reference_standard_replicate_instrument_stability_detection_limit_unit_method_extraction_sample_identity: null
+
+# ---------------------------------------------------------------------------
+# REPLICATE PRECISION REQUIREMENTS (parameter and method specific)
+# Defaults fall back to triplicate_qc.cv_bands above. Overrides require an
+# authoritative source; empty overrides stay marked as requiring reference.
+# ---------------------------------------------------------------------------
+precision_requirements:
+  relative_difference_formula_two_replicates: >
+    relative_difference_pct = abs(rep1 - rep2) / mean(rep1, rep2) * 100
+  cv_formula_multiple_replicates: "CV% = standard_deviation / mean * 100"
+  universal_threshold_forbidden: true
+  per_parameter:
+    pH:  {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "uses_configured_screening_bands"}
+    EC:  {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "uses_configured_screening_bands"}
+    OC:  {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "uses_configured_screening_bands"}
+    N:   {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "uses_configured_screening_bands"}
+    P:   {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "uses_configured_screening_bands"}
+    K:   {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "uses_configured_screening_bands"}
+    S:   {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "requires_reference_specification"}
+    Zn:  {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "requires_reference_specification"}
+    Fe:  {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "requires_reference_specification"}
+    Mn:  {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "requires_reference_specification"}
+    Cu:  {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "requires_reference_specification"}
+    B:   {two_replicate_relative_difference_limit: null, cv_limit: null,
+          status: "requires_reference_specification"}
+
+# ---------------------------------------------------------------------------
+# FOUR INDEPENDENT SCORES (configurable deductions/weights only)
+# ---------------------------------------------------------------------------
+scoring_config:
+  scale_max: 100
+  status: >
+    Deductions and weights below are configurable laboratory validation
+    parameters. They structure the four independent scores; they are NOT
+    validated scientific constants and must be confirmed by the laboratory
+    before external use.
+  deductions:
+    hard_analytical_error: 40        # negative/non-numeric/implausible cell
+    method_identity_conflict: 40     # e.g. Kjeldahl labelled Available N
+    missing_unit_or_invalid_unit: 25
+    missing_parameter: 15            # per missing required parameter
+    replicate_repeat_analysis: 10
+    replicate_verify_band: 5
+    zero_value_unverified: 5
+    boundary_proximity: 0            # informational only
+  relationship_flag_penalty:
+    verification_flag: 4
+    context_note: 0
+    plausible: 0
+  overall_confidence_weights:
+    analytical_quality: 0.4
+    range_classification: 0.2
+    relationship_consistency: 0.2
+    replicate_quality: 0.2
+  hierarchy_cap:
+    rule: >
+      A lower level finding must never raise a score suppressed by a higher
+      level confirmed analytical error. When any Level-1 hard analytical or
+      method error exists, Overall Confidence Score is capped at 40 and the
+      final decision cannot be any 'Valid ...' category.
+
+# ---------------------------------------------------------------------------
+# FINAL DECISION CATEGORIES (exact strings)
+# ---------------------------------------------------------------------------
+final_decision_categories:
+  valid_consistent: "Valid and chemically consistent"
+  valid_unusual: "Valid but chemically unusual"
+  valid_context_warning: "Valid with contextual warning"
+  method_or_unit_inconsistency: "Analytical method or unit inconsistency"
+  requires_verification: "Requires laboratory verification"
+
+# ---------------------------------------------------------------------------
+# VERIFICATION ACTIONS (anomaly type -> action text)
+# ---------------------------------------------------------------------------
+verification_actions:
+  method_identity_conflict: "Verify whether the laboratory intended Total N or Available N."
+  invalid_negative: "Review calibration, blank correction, extraction, dilution and transcription; repeat the affected measurement."
+  missing_value: "Provide the missing measurement."
+  missing_unit: "Supply the reporting unit before results are interpreted."
+  unit_mismatch: "Confirm the reporting unit against the method dictionary."
+  invalid_method: "Confirm the analytical method against the exact laboratory method dictionary."
+  ambiguous_ec_unit: "Resolve the EC reporting unit (µS/cm vs dS/m) with the laboratory."
+  replicate_precision: "Repeat or verify the affected measurement per precision requirements."
+  relationship_review: "Interpret the flagged relationship agronomically; this is not an analytical verdict."
+
+# ---------------------------------------------------------------------------
+# SCIENTIFIC HIERARCHY (a lower level never overrides a higher level error)
+# ---------------------------------------------------------------------------
+scientific_hierarchy:
+  levels:
+    1: "Analytical method compliance"
+    2: "Instrument and calibration quality"
+    3: "Replicate precision"
+    4: "Reference range classification"
+    5: "Pairwise chemical relationships"
+    6: "Multivariate soil profile consistency"
+    7: "External context"
+  precedence_rule: "A lower level must never override a confirmed higher level analytical error."

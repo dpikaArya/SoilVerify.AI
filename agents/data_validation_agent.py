@@ -24,9 +24,35 @@ class DataValidationAgent:
         self.config = config
         self.missing_tokens = (config.get("input", {}) or {}).get(
             "missing_tokens", ["", "NA", "N/A", "NAN", "NULL", "-", "?"])
+        self.reported_forms = {}
+
+    def _declared_metadata(self, param, row, columns):
+        """Read optional '<param>_unit/_method/_extraction/_instrument/_ratio'."""
+        out = {"unit": None, "unit_explicit": False, "method": None,
+               "extraction": None, "instrument": None, "ratio": None}
+        if columns is None:
+            return out
+        lowered = {str(c).strip().lower(): c for c in columns}
+        for key, field in ((f"{param.lower()}_unit", "unit"),
+                           (f"{param.lower()}_method", "method"),
+                           (f"{param.lower()}_extraction", "extraction"),
+                           (f"{param.lower()}_instrument", "instrument"),
+                           (f"{param.lower()}_ratio", "ratio")):
+            col = lowered.get(key)
+            if col is None or col not in row.index:
+                continue
+            value = row[col]
+            text = "" if value is None else str(value).strip()
+            if field == "unit":
+                out["unit_explicit"] = True   # column present, even if blank
+            if text != "" and text.upper() not in {t.upper() for t in self.missing_tokens}:
+                out[field] = text
+        return out
 
     def run(self, df_raw: pd.DataFrame) -> dict:
-        df, renames, missing_params = canonicalise_columns(df_raw, self.config)
+        df, renames, missing_params, reported_forms = canonicalise_columns(
+            df_raw, self.config)
+        self.reported_forms = reported_forms or {}
         structure = self.detect_structure(df)
         cells = []
         for idx, row in df.iterrows():
@@ -35,7 +61,9 @@ class DataValidationAgent:
             for param in PARAM_ORDER:
                 if param not in df.columns:
                     continue
-                cells.append(self.validate_cell(idx, sample_id, replicate, param, row[param]))
+                cells.append(self.validate_cell(idx, sample_id, replicate,
+                                                param, row[param],
+                                                row, df.columns))
         issues = []
         issues.extend(self.check_identifiers(df))
         issues.extend(self.check_duplicates(df, structure))
@@ -44,6 +72,7 @@ class DataValidationAgent:
             "canonical_df": df,
             "renames": renames,
             "missing_param_columns": missing_params,
+            "reported_forms": reported_forms,
             "structure": structure,
             "cells": cells,
             "issues": issues,
@@ -105,8 +134,14 @@ class DataValidationAgent:
                    .get("expected_replicates", 3))
 
     # ------------------------------------------------------------------
-    def validate_cell(self, idx, sample_id, replicate, param, raw) -> dict:
+    def validate_cell(self, idx, sample_id, replicate, param, raw, row=None,
+                      columns=None) -> dict:
         numeric, kind = parse_value(raw, self.missing_tokens)
+        row = row if row is not None else {}
+        declared = self._declared_metadata(param, row, columns)
+        reported_form = None
+        if param == "N":
+            reported_form = (self.reported_forms or {}).get("N")
         cell = {
             "row_index": int(idx),
             "sample_id": "" if sample_id is None else str(sample_id),
@@ -119,6 +154,13 @@ class DataValidationAgent:
             "status": "VALID",
             "flags": [],
             "notes": [],
+            "declared_unit": declared.get("unit"),
+            "unit_declared_explicitly": declared.get("unit_explicit", False),
+            "declared_method": declared.get("method"),
+            "declared_extraction": declared.get("extraction"),
+            "declared_instrument": declared.get("instrument"),
+            "declared_ratio": declared.get("ratio"),
+            "reported_form": reported_form,
         }
         spec = (self.thresholds.get("parameters", {}) or {}).get(param, {}) or {}
         if kind == "missing":

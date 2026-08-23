@@ -73,6 +73,14 @@ def cv_band(cv_pct: Optional[float], cv_bands_cfg: list) -> str:
     return "Unbanded"
 
 
+def relative_difference_pct(a: float, b: float) -> float:
+    """Two-replicate relative difference: |a-b| / mean(a,b) * 100."""
+    mean = (float(a) + float(b)) / 2.0
+    if mean == 0:
+        return None
+    return abs(float(a) - float(b)) / abs(mean) * 100.0
+
+
 def _eval_cv_rule(rule: str, cv: float) -> bool:
     # rules look like 'CV% <= 5', '5 < CV% <= 10', 'CV% > 20'
     parts = [p.strip() for p in rule.split("CV%")]

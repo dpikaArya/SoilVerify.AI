@@ -44,17 +44,16 @@ unit each column was interpreted as. Nothing is ever converted silently.
 ## 2. Running
 
 ```powershell
-$py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"
-Set-Location -LiteralPath "E:\Verification of Soil parameters"
+Set-Location <project-directory>
 
-& $py main.py --input path\to\data.csv --label MyLabel
-& $py main.py --input book.xlsx --sheet Sheet1 --label MyLabel
-& $py main.py --example      # bundled example sample
-& $py main.py --demo-all     # all demonstration datasets
-& $py main.py --manual       # interactive entry of one sample
+python main.py --input path/to/data.csv --label MyLabel
+python main.py --input book.xlsx --sheet Sheet1 --label MyLabel
+python main.py --example      # bundled example sample
+python main.py --demo-all     # all demonstration datasets
+python main.py --manual       # interactive entry of one sample
 ```
 
-Outputs land in `reports\`:
+Outputs land in `reports/`:
 
 * `<label>_soil_health_assessment.xlsx`
 * `<label>_soil_health_report.md`
@@ -97,7 +96,7 @@ and the run stops rather than guessing.
 Provide a second file with accepted reference values including `Sample_ID`:
 
 ```powershell
-& $py main.py --input rapid.csv --reference reference.csv --label Validation
+python main.py --input rapid.csv --reference reference.csv --label Validation
 ```
 
 A separate workbook reports MAE, RMSE, bias, mean absolute % difference,

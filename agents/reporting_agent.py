@@ -65,6 +65,7 @@ class ReportingAgent:
             wb = writer.book
             self._sheet_raw_data(writer, result, input_path)
             self._sheet_data_validation(writer, result)
+            self._sheet_method_validation(writer, result)
             self._sheet_triplicate_qc(writer, result)
             self._sheet_sample_means(writer, result)
             self._sheet_assessment(writer, result)
@@ -72,7 +73,9 @@ class ReportingAgent:
             self._sheet_correlation(writer, result)
             self._sheet_outliers(writer, result)
             self._sheet_summary(writer, result)
+            self._sheet_scores(writer, result)
             self._sheet_recommendations(writer, result)
+            self._sheet_verification_records(writer, result)
             for ws in wb.worksheets:
                 self._format_sheet(ws)
 
@@ -161,6 +164,67 @@ class ReportingAgent:
                                 "Parsed value", "Status", "Flags", "Notes"],
                         rows=cells)
 
+    def _sheet_method_validation(self, writer, result):
+        sheet = "Method_Validation"
+        ws = writer.book.create_sheet(sheet)
+        mv = result.get("method_validation") or {}
+        findings = mv.get("findings") or []
+        rows = [[f["sample_id"], f["parameter"], f["severity"], f["code"],
+                 f["message"], f.get("action") or ""] for f in findings]
+        if not rows:
+            rows = [["-", "-", "-", "-",
+                     "No method identity or unit findings; assumed dictionary "
+                     "methods where not declared.", "-"]]
+        self._put_table(ws, 1, title=(
+            "Analytical validation against the exact laboratory method "
+            "dictionary. Hard errors indicate analytical method or unit "
+            "inconsistency; soft notes never invalidate a measurement."),
+            header=["Sample ID", "Parameter", "Severity", "Code", "Message",
+                    "Recommended Action"], rows=rows)
+
+    def _sheet_scores(self, writer, result):
+        sheet = "Quality_Scores"
+        ws = writer.book.create_sheet(sheet)
+        scores = result.get("scores") or {}
+        comp = scores.get("components", {})
+        row = self._put_table(ws, 1, title=(
+            "Four independent scores (0-100). Deductions and weights are "
+            "configurable laboratory validation parameters and require "
+            "laboratory validation before external use."),
+            header=["Score", "Value"],
+            rows=[["Analytical Quality Score",
+                   scores.get("analytical_quality_score")],
+                  ["Range Classification Score",
+                   scores.get("range_classification_score")],
+                  ["Relationship Consistency Score",
+                   scores.get("relationship_consistency_score")],
+                  ["Overall Confidence Score",
+                   scores.get("overall_confidence_score")]])
+        detail_rows = [[k, v] for k, v in comp.items() if
+                       not isinstance(v, dict)]
+        penalty_rows = [[f"penalty: {k}", v] for k, v in
+                        (comp.get("penalties_applied") or {}).items()]
+        weight_rows = [[f"weight: {k}", v] for k, v in
+                       (comp.get("weights_used") or {}).items()]
+        self._put_table(ws, row, title="Score components",
+                        header=["Component", "Value"],
+                        rows=detail_rows + penalty_rows + weight_rows)
+
+    def _sheet_verification_records(self, writer, result):
+        from analysis.records import RECORD_FIELDS
+
+        sheet = "Verification_Records"
+        ws = writer.book.create_sheet(sheet)
+        records = result.get("records") or []
+        if not records:
+            ws.cell(row=1, column=1, value=self.not_applicable)
+            return
+        rows = [[rec.get(field) for field in RECORD_FIELDS] for rec in records]
+        self._put_table(ws, 1, title=(
+            "Flat verification records retaining complete analytical lineage "
+            "(original units preserved alongside normalized values)."),
+            header=RECORD_FIELDS, rows=rows)
+
     def _max_replicates(self, result):
         reps = result["replicate_qc"]["per_sample_param"]
         n = 0
@@ -227,7 +291,7 @@ class ReportingAgent:
         value_col = "Mean Value" if has_replicates else "Sample Value"
         return ["Parameter", value_col, "Unit", "Assessment Range", "Category",
                 "Acceptable", "Internal Consistency Assessment",
-                "Recommended Action"]
+                "Final Decision", "Recommended Action"]
 
     def _sheet_assessment(self, writer, result):
         sheet = "Soil_Health_Assessment"
@@ -245,10 +309,12 @@ class ReportingAgent:
                              a.get("Category"),
                              a.get("Acceptable"),
                              a.get("Internal Consistency Assessment"),
+                             a.get("Final Decision", ""),
                              a.get("Recommended Action") or ""])
             row = self._put_table(ws, row,
                                   title=f"Sample {sid} - Overall status: "
-                                        f"{res['overall_status']}",
+                                        f"{res['overall_status']} | Final "
+                                        f"decision: {res.get('final_decision')}",
                                   header=header, rows=rows)
 
     def _sheet_interrelationship(self, writer, result):
@@ -396,7 +462,7 @@ class ReportingAgent:
     def write_markdown(self, result: dict, md_path, input_path=None):
         lines = []
         st = result["structure"]
-        lines.append("# Soil Health Card Parameter Verification Report")
+        lines.append("# SoilVerify.AI - Soil Health Card Parameter Verification Report")
         lines.append("")
         lines.append(f"- Run label: {result.get('run_label')}")
         if input_path is not None:
@@ -413,15 +479,29 @@ class ReportingAgent:
                      "analytical accuracy. Analytical accuracy requires comparison "
                      "with an accepted reference method or laboratory.")
         lines.append("")
+        scores = result.get("scores") or {}
+        if scores:
+            lines.append("## Independent quality scores")
+            lines.append("")
+            lines.append("| Score | Value (0-100) |")
+            lines.append("|---|---|")
+            lines.append(f"| Analytical Quality Score | {scores.get('analytical_quality_score')} |")
+            lines.append(f"| Range Classification Score | {scores.get('range_classification_score')} |")
+            lines.append(f"| Relationship Consistency Score | {scores.get('relationship_consistency_score')} |")
+            lines.append(f"| Overall Confidence Score | {scores.get('overall_confidence_score')} |")
+            lines.append("")
+            lines.append(f"> {scores.get('status_note', '')}")
+            lines.append("")
         lines.append("## Overall summary")
         lines.append("")
-        lines.append("| Sample ID | Overall Status | Acceptable | Requiring "
+        lines.append("| Sample ID | Overall Status | Final Decision | Acceptable | Requiring "
                      "Verification | Invalid | Missing | Fertility Deficiencies | "
                      "Very High |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
         for sid, res in result["verification"]["samples"].items():
             c = res["counts"]
-            lines.append(f"| {sid} | {res['overall_status']} | {c['acceptable']} | "
+            lines.append(f"| {sid} | {res['overall_status']} | "
+                         f"{res.get('final_decision') or ''} | {c['acceptable']} | "
                          f"{c['requiring_verification']} | {c['invalid']} | "
                          f"{c['missing']} | {c['fertility_deficiencies']} | "
                          f"{c['very_high']} |")
@@ -431,12 +511,13 @@ class ReportingAgent:
         for sid, res in result["verification"]["samples"].items():
             lines.append(f"## Sample {sid}")
             lines.append("")
-            lines.append(f"**Overall status: {res['overall_status']}**")
+            lines.append(f"**Overall status: {res['overall_status']}** "
+                         f"(Final decision: {res.get('final_decision') or ''})")
             lines.append("")
             lines.append("| Parameter | " + value_col + " | Unit | Assessment Range | "
                          "Category | Acceptable | Internal Consistency Assessment | "
-                         "Recommended Action |")
-            lines.append("|---|---|---|---|---|---|---|---|")
+                         "Final Decision | Recommended Action |")
+            lines.append("|---|---|---|---|---|---|---|---|---|")
             for a in res["assessments"]:
                 val = a.get("Value Used")
                 val = "" if val is None else (f"{val:g}" if isinstance(val, float) else str(val))
@@ -445,7 +526,19 @@ class ReportingAgent:
                     f"| {a['Parameter']} | {val} | {a.get('Unit','')} | "
                     f"{a.get('Assessment Range','')} | {a.get('Category','')} | "
                     f"{a.get('Acceptable','')} | "
-                    f"{a.get('Internal Consistency Assessment','')} | {act} |")
+                    f"{a.get('Internal Consistency Assessment','')} | "
+                    f"{a.get('Final Decision','')} | {act} |")
+            method_findings = res.get("method_findings") or []
+            if method_findings:
+                lines.append("")
+                lines.append("**Method identity / unit findings:**")
+                for f in method_findings:
+                    sev = f.get("severity", "").upper()
+                    action = f.get("action") or ""
+                    suffix = f" Action: {action}" if action else ""
+                    lines.append(f"- [{sev}] {f.get('code')} "
+                                 f"({f.get('parameter')}): {f.get('message')}"
+                                 f"{suffix}")
             if res["major_flags"]:
                 lines.append("")
                 lines.append("**Major interrelationship flags:**")
@@ -538,6 +631,13 @@ class ReportingAgent:
             "limits are configured unless supplied.",
             "CV repeatability bands are laboratory screening aids, not universal ICAR "
             "acceptance limits.",
+            "Kjeldahl determines Total N by default; a Kjeldahl result labelled Available N "
+            "is a method identity conflict unless the laboratory procedure is documented as "
+            "validated for Available N.",
+            "kg/ha and mg/kg are never silently converted; EC µS/cm values are normalized to "
+            "dS/m internally while the reporting unit is retained.",
+            "Relationship findings are soft: they never become hard analytical errors and "
+            "never declare a measurement wrong.",
             "Fertility classification, internal consistency, replicate precision, analytical "
             "plausibility and analytical accuracy remain distinct concepts throughout.",
             "Synthetic datasets, when used, are clearly labelled and do not represent real "

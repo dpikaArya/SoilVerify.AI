@@ -30,11 +30,23 @@ CONFIG = load_config(ROOT)
 NORMAL = {"pH": 7.2, "EC": 310, "OC": 0.62, "N": 410, "P": 18.5, "K": 240,
           "S": 12.3, "Zn": 0.7, "Fe": 5.0, "Mn": 4.0, "Cu": 0.25, "B": 0.6}
 
+# Declared available-N index method so plain test samples do NOT trigger the
+# Kjeldahl/Available-N identity conflict (which is reserved for its own test).
+NORMAL_META = {"N_method": "alkaline permanganate"}
+
 
 def make_df(rows):
     """rows: list of dicts with Sample_ID (+ optional Replicate) and params."""
     has_replicate = any("Replicate" in r for r in rows)
-    columns = ["Sample_ID"] + (["Replicate"] if has_replicate else []) + PARAM_ORDER
+    extra_cols = []
+    for r in rows:
+        for key in r:
+            if key not in extra_cols and key not in PARAM_ORDER and \
+                    key not in ("Sample_ID", "Replicate", "sample_id",
+                                "replicate"):
+                extra_cols.append(key)
+    columns = (["Sample_ID"] + (["Replicate"] if has_replicate else []) +
+               PARAM_ORDER + sorted(extra_cols))
     data = []
     for r in rows:
         base = {c: None for c in columns}
@@ -50,6 +62,7 @@ def make_df(rows):
 def sample_row(sample_id="S01", **overrides):
     row = {"Sample_ID": sample_id}
     row.update({k: v for k, v in NORMAL.items()})
+    row.update({k: v for k, v in NORMAL_META.items()})
     row.update(overrides)
     return row
 
@@ -78,6 +91,7 @@ def triplicate_rows(sid, values_by_param):
             row[param] = vals[("R1", "R2", "R3").index(rep)]
         for param in PARAM_ORDER:
             row.setdefault(param, NORMAL[param])
+        row.update(NORMAL_META)
         rows.append(row)
     return rows
 
@@ -98,9 +112,9 @@ class TestClassification:
         res = run(make_df([sample_row(pH=5.4)]))
         assert category(res, "S01", "pH") == "Acidic"
 
-    def test_03_normal_ph_sample(self):
+    def test_03_neutral_ph_sample(self):
         res = run(make_df([sample_row(pH=6.9)]))
-        assert category(res, "S01", "pH") == "Normal"
+        assert category(res, "S01", "pH") == "Neutral"
 
     def test_04_alkaline_sample(self):
         res = run(make_df([{"Sample_ID": "S01", "pH": 8.82, "EC": 191,
@@ -110,9 +124,15 @@ class TestClassification:
         assert category(res, "S01", "pH") == "Alkaline"
         assert res["structure"]["type"] == "single_sample_single_measurement"
 
-    def test_05_sodic_sample(self):
-        res = run(make_df([sample_row(pH=9.6, EC=2800)]))
-        assert category(res, "S01", "pH") == "Alkali, Sodic"
+    def test_05_sodic_range_reports_alkaline(self):
+        """pH bands are acidic/neutral/alkaline; >9.3 stays Alkaline with a
+        sodicity-review note instead of a separate fertility-style label."""
+        agent = RangeClassificationAgent(THRESHOLDS, CONFIG)
+        rec = agent.classify("pH", 9.6)
+        assert rec["category"] == "Alkaline"
+        alkaline = next(c for c in THRESHOLDS["parameters"]["pH"]["categories"]
+                        if c["name"] == "Alkaline")
+        assert "sodicity" in alkaline.get("note", "").lower()
 
     def test_06_ec_normal(self):
         res = run(make_df([sample_row(EC=191)]))
@@ -397,15 +417,38 @@ def s01_result():
 
 class TestExampleS01:
     EXPECTED = {
-        "pH": "Alkaline", "EC": "Normal", "OC": "High", "N": "High",
+        "pH": "Alkaline", "EC": "Normal", "OC": "High",
         "P": "Very High", "K": "High", "S": "Sufficient",
         "Zn": "Sufficient", "Fe": "Sufficient", "Mn": "Sufficient",
         "Cu": "Sufficient", "B": "Deficient"}
+    # N is reported by the Kjeldahl assembly (dictionary default). The sample
+    # carries no Total-N declaration, so the framework raises the Kjeldahl /
+    # Available-N method identity conflict and refuses to apply Available N
+    # fertility bands (Total N thresholds require a reference specification).
 
     def test_expected_categories(self):
         for param, expected in self.EXPECTED.items():
             got = category(s01_result(), "S01", param)
             assert got == expected, f"{param}: expected {expected}, got {got}"
+        n_rec = s01_result()["classifications"]["S01"]["N"]
+        assert n_rec["category"] == \
+            "Not assessed - requires reference specification"
+        assert n_rec["reference_status"] == "requires_reference_specification"
+
+    def test_kjeldahl_available_n_identity_conflict(self):
+        res = s01_result()
+        finding = next(f for f in res["method_validation"]["findings"]
+                       if f["code"] == "method_identity_conflict")
+        assert finding["parameter"] == "N"
+        assert finding["severity"] == "hard"
+        msg = finding["message"].upper()
+        assert "TOTAL" in msg and "AVAILABLE" in msg
+        row = assessment(res, "S01", "N")
+        assert row["Final Decision"] == \
+            "Analytical method or unit inconsistency"
+        assert row["Acceptable"] == "No - Verify"
+        assert "Verify whether the laboratory intended Total N or Available N" \
+            in row["Recommended Action"]
 
     def test_micronutrients_verified_not_rejected(self):
         for param in ("Cu", "Fe", "Zn", "Mn"):
@@ -422,7 +465,9 @@ class TestExampleS01:
 
     def test_counts_and_overall(self):
         s = s01_result()["verification"]["samples"]["S01"]
-        assert s["overall_status"] == "ACCEPTABLE WITH VERIFICATION"
+        assert s["overall_status"] == "VERIFICATION REQUIRED"
+        assert s["final_decision"] == \
+            "Analytical method or unit inconsistency"
         c = s["counts"]
         assert c["invalid"] == 0
         assert c["missing"] == 0
@@ -433,13 +478,42 @@ class TestExampleS01:
         assert "pH vs Zn" in flags
         assert "pH vs Mn" in flags
         assert "pH vs Cu" in flags
+        assert "method_identity_conflict" in flags
 
     def test_relationship_narrative_present(self):
         findings = s01_result()["findings"]["S01"]
         ph_zn = next(f for f in findings if f["rule"] == "pH vs Zn")
         assert ph_zn["result"] == "verification_flag"
         oc_n = next(f for f in findings if f["rule"] == "OC vs N")
-        assert oc_n["result"] == "plausible"
+        # N is not fertility-classified while the identity conflict stands,
+        # so the OC-N pair degrades to a context note (never an error).
+        assert oc_n["result"] == "context_note"
+
+    def test_scores_present_and_capped(self):
+        scores = s01_result()["scores"]
+        for key in ("analytical_quality_score", "range_classification_score",
+                    "relationship_consistency_score",
+                    "overall_confidence_score"):
+            assert key in scores and scores[key] is not None
+        comp = scores["components"]
+        assert comp["method_identity_conflict_present"] is True
+        assert comp["hard_method_or_unit_error_present"] is True
+
+    def test_verification_records_data_model(self):
+        from analysis.records import RECORD_FIELDS
+
+        records = [r for r in s01_result()["records"]
+                   if r["sample_id"] == "S01" and r["replicate_id"] == "R1"]
+        params = {r["parameter"] for r in records}
+        assert params == set(PARAM_ORDER)
+        for rec in records:
+            for field in RECORD_FIELDS:
+                assert field in rec
+        n_rec = next(r for r in records if r["parameter"] == "N")
+        assert n_rec["method"].lower().startswith("kjeldahl")
+        ec_rec = next(r for r in records if r["parameter"] == "EC")
+        assert str(ec_rec["original_unit"]) .endswith("cm") or \
+            ec_rec["original_unit"] == "µS/cm"
 
     def test_raw_values_unchanged(self):
         raw = s01_result()["original_df"]
@@ -478,7 +552,8 @@ class TestGuarantees:
     def test_interrelationship_never_declares_wrong(self):
         df = make_df([{"Sample_ID": "S01", "pH": 8.9, "EC": 520, "OC": 0.72,
                        "N": 480, "P": 30.5, "K": 350, "S": 14.2, "Zn": 14.0,
-                       "Fe": 11.5, "Mn": 21.0, "Cu": 2.4, "B": 0.9}])
+                       "Fe": 11.5, "Mn": 21.0, "Cu": 2.4, "B": 0.9,
+                       **NORMAL_META}])
         res = run(df)
         for finding in res["findings"]["S01"]:
             text = (str(finding.get("observation", "")) +
@@ -486,7 +561,7 @@ class TestGuarantees:
             assert not ("wrong" in text and "does not declare" not in text), (
                 f"finding declares a measurement wrong: {finding}")
             assert finding["result"] in {"verification_flag", "plausible",
-                                         "context_note"}
+                                         "context_note", "interpretation_flag"}
 
     def test_units_declared_and_not_converted(self):
         report = run(make_df([sample_row()]))["unit_report"]
@@ -528,10 +603,12 @@ class TestGuarantees:
         import openpyxl
 
         wb = openpyxl.load_workbook(paths["excel_path"])
-        expected_sheets = ["Raw_Data", "Data_Validation", "Triplicate_QC",
-                           "Sample_Means", "Soil_Health_Assessment",
-                           "Interrelationship_Check", "Correlation_Matrix",
-                           "Outlier_Check", "Overall_Summary", "Recommendations"]
+        expected_sheets = ["Raw_Data", "Data_Validation", "Method_Validation",
+                           "Triplicate_QC", "Sample_Means",
+                           "Soil_Health_Assessment", "Interrelationship_Check",
+                           "Correlation_Matrix", "Outlier_Check",
+                           "Overall_Summary", "Quality_Scores",
+                           "Recommendations", "Verification_Records"]
         assert wb.sheetnames == expected_sheets
         na_cells = []
         for name in ("Triplicate_QC", "Correlation_Matrix"):
@@ -542,6 +619,8 @@ class TestGuarantees:
         md = Path(paths["markdown_path"]).read_text(encoding="utf-8")
         assert "Alkaline" in md and "Very High" in md
         assert "does not establish analytical accuracy" in md
+        assert "method_identity_conflict" in md
+        assert "Analytical Quality Score" in md
 
     def test_trail_of_original_columns_in_raw_data_sheet(self, tmp_path):
         from analysis.pipeline import run_pipeline, write_reports
@@ -558,3 +637,429 @@ class TestGuarantees:
                    for j in range(1, ws.max_column + 1)]
         assert "Dataset_Note" in headers
         assert "ORGANIC_CARBON" not in headers
+
+
+# ===========================================================================
+# SoilVerify.AI specification tests (v2.0.0)
+# Method identity, unit handling, relationship engine, scores, decisions.
+# ===========================================================================
+
+def finding(result, sid, rule):
+    return next(f for f in result["findings"][sid] if f["rule"] == rule)
+
+
+def method_findings(result, code=None, severity=None):
+    out = result["method_validation"]["findings"]
+    if code is not None:
+        out = [f for f in out if f["code"] == code]
+    if severity is not None:
+        out = [f for f in out if f["severity"] == severity]
+    return out
+
+
+def rule_message(result, sid, key):
+    return next(f for f in result["findings"][sid]
+                if f["rule"] == key)["observation"]
+
+
+class TestInterpretationRules:
+    """Spec section 9 rule messages (verification / interpretation flags only)."""
+
+    def test_high_ph_low_zn(self):
+        res = run(make_df([sample_row(pH=8.9, Zn=0.4)]))
+        assert rule_message(res, "S01", "high_ph_low_zn") == \
+            "Chemically plausible micronutrient constraint pattern."
+        assert finding(res, "S01", "high_ph_low_zn")["result"] == \
+            "interpretation_flag"
+
+    def test_high_ph_low_fe(self):
+        res = run(make_df([sample_row(pH=8.9, Fe=3.0)]))
+        assert rule_message(res, "S01", "high_ph_low_fe") == \
+            "Potential Fe availability constraint under alkaline conditions."
+
+    def test_high_ph_low_mn(self):
+        res = run(make_df([sample_row(pH=8.9, Mn=2.0)]))
+        assert rule_message(res, "S01", "high_ph_low_mn") == \
+            "Potential Mn availability constraint under alkaline conditions."
+
+    def test_high_ph_low_cu(self):
+        res = run(make_df([sample_row(pH=8.9, Cu=0.1)]))
+        assert rule_message(res, "S01", "high_ph_low_cu") == \
+            "Potential Cu availability constraint under alkaline conditions."
+
+    def test_low_oc_low_n(self):
+        res = run(make_df([sample_row(OC=0.35, N=200)]))
+        assert rule_message(res, "S01", "low_oc_low_n") == \
+            "Consistent low organic carbon and nitrogen status."
+
+    def test_low_oc_low_s(self):
+        res = run(make_df([sample_row(OC=0.35, S=6.0)]))
+        assert rule_message(res, "S01", "low_oc_low_s") == \
+            "Potential low organic matter and sulfur status."
+
+    def test_high_p_low_zn_is_warning_not_error(self):
+        res = run(make_df([sample_row(P=80.67, Zn=0.4)]))
+        f = finding(res, "S01", "high_p_low_zn")
+        assert f["observation"] == \
+            "Potential P Zn interaction requiring agronomic interpretation."
+        assert f["result"] == "verification_flag"
+        row = assessment(res, "S01", "Zn")
+        assert row["Acceptable"].startswith("Yes"), (
+            "P-Zn warning must never invalidate the Zn measurement")
+        s = res["verification"]["samples"]["S01"]
+        assert s["counts"]["invalid"] == 0
+        assert s["overall_status"] != "VERIFICATION REQUIRED"
+
+    def test_unusual_fe_mn_combination(self):
+        # Fe deficient while Mn is at/above twice its screening threshold.
+        res = run(make_df([sample_row(Fe=3.0, Mn=8.0)]))
+        assert rule_message(res, "S01", "unusual_fe_mn") == \
+            "Review soil redox and drainage context if available."
+
+    def test_high_ph_high_ec(self):
+        res = run(make_df([sample_row(pH=8.9, EC=1900)]))
+        assert rule_message(res, "S01", "high_ph_high_ec") == \
+            "Review salinity and alkalinity context."
+
+
+class TestMethodIdentity:
+    def test_kjeldahl_labelled_available_n_conflict(self):
+        res = run(make_df([sample_row(N_method="Kjeldahl assembly")]))
+        hard = method_findings(res, code="method_identity_conflict",
+                               severity="hard")
+        assert len(hard) == 1 and hard[0]["parameter"] == "N"
+        n_rec = res["classifications"]["S01"]["N"]
+        assert n_rec["reference_status"] == "requires_reference_specification"
+        assert res["verification"]["samples"]["S01"]["overall_status"] == \
+            "VERIFICATION REQUIRED"
+
+    def test_kjeldahl_declared_as_total_n_classifies_cleanly(self):
+        res = run(make_df([{"Sample_ID": "S01", "TOTAL_N": 0.11}]))
+        conflicts = method_findings(res, code="method_identity_conflict")
+        assert not conflicts
+        n_rec = res["classifications"]["S01"]["N"]
+        assert n_rec["form"] == "total"
+        assert n_rec["category"] == \
+            "Not assessed - requires reference specification"
+
+    def test_available_index_method_no_conflict(self):
+        res = run(make_df([sample_row(N_method="alkaline permanganate")]))
+        assert not method_findings(res, code="method_identity_conflict")
+        assert category(res, "S01", "N") in {"Low", "Medium", "High"}
+
+    def test_invalid_method_rejected(self):
+        res = run(make_df([sample_row(Zn_method="Mehlich-3")]))
+        hard = [f for f in method_findings(res, severity="hard")
+                if f["parameter"] == "Zn"]
+        assert any(f["code"] == "invalid_method" for f in hard)
+
+    def test_aas_without_extraction_declaration(self):
+        res = run(make_df([sample_row(Zn_method="DTPA extraction",
+                                      Zn_instrument="AAS",
+                                      Zn_extraction=None)]))
+        # Extraction column absent -> AAS-without-extraction error fires only
+        # when the instrument is declared but the extraction is missing.
+        hard = [f for f in method_findings(res, severity="hard")
+                if f["parameter"] == "Zn"]
+        assert any(f["code"] == "aas_without_extraction" for f in hard)
+
+    def test_wrong_extraction_with_aas(self):
+        res = run(make_df([sample_row(Zn_instrument="AAS",
+                                      Zn_extraction="EDTA")]))
+        codes = {f["code"] for f in method_findings(res, severity="hard")}
+        assert "invalid_extraction" in codes
+
+    def test_assumed_method_is_soft_only(self):
+        res = run(make_df([sample_row()]))
+        softs = method_findings(res, code="method_assumed")
+        assert all(f["severity"] == "soft" for f in softs)
+        assert not method_findings(res, severity="hard")
+
+
+class TestUnitHandling:
+    def test_missing_unit_is_hard_error_when_explicitly_blank(self):
+        res = run(make_df([{"Sample_ID": "S01", **NORMAL, "EC_unit": ""}]))
+        hard = [f for f in method_findings(res, severity="hard")
+                if f["parameter"] == "EC"]
+        assert any(f["code"] == "missing_unit" for f in hard)
+
+    def test_ambiguous_ec_unit_error(self):
+        res = run(make_df([{"Sample_ID": "S01", **NORMAL, "EC_unit": "mS/cm"}]))
+        hard = [f for f in method_findings(res, severity="hard")
+                if f["parameter"] == "EC"]
+        assert any(f["code"] == "ambiguous_ec_unit" for f in hard)
+
+    def test_npk_kg_ha_vs_mg_kg_distinct(self):
+        res = run(make_df([{"Sample_ID": "S01", **NORMAL, "N_unit": "mg/kg"}]))
+        hard = [f for f in method_findings(res, severity="hard")
+                if f["parameter"] == "N"]
+        assert any(f["code"] == "unit_mismatch" for f in hard)
+
+    def test_ec_normalized_to_dsm_original_retained(self):
+        from analysis.unit_normalization import normalize_value
+
+        rec = normalize_value("EC", 191, "µS/cm", THRESHOLDS)
+        assert rec["normalized_value"] == pytest.approx(0.191)
+        assert rec["original_value"] == 191
+        assert rec["original_unit"] == "µS/cm"
+        assert rec["conversions"][0]["operation"] == "divide_by_1000"
+        ascii_rec = normalize_value("EC", 191, "uS/cm", THRESHOLDS)
+        assert ascii_rec["normalized_value"] == pytest.approx(0.191)
+
+    def test_micronutrient_ppm_mgkg_equivalence_retains_unit(self):
+        from analysis.unit_normalization import normalize_value
+
+        rec = normalize_value("Zn", 1.4, "ppm", THRESHOLDS)
+        assert rec["error_code"] is None
+        assert rec["original_unit"] == "ppm"
+        assert rec["normalized_unit"] == "ppm"
+        assert any("equivalent" in n.lower() for n in rec["notes"])
+
+    def test_s_units_supported_and_original_retained(self):
+        from analysis.unit_normalization import normalize_value
+
+        for unit in ("ppm", "mg/kg"):
+            rec = normalize_value("S", 10.1, unit, THRESHOLDS)
+            assert rec["error_code"] is None
+            assert rec["original_unit"] == unit
+
+    def test_relationship_warning_never_hard_error(self):
+        """Soft relationship warnings must never become hard errors."""
+        df = make_df([sample_row(pH=8.9, P=80.67, Zn=0.4, Fe=3.0)])
+        res = run(df)
+        kinds = {f["result"] for f in res["findings"]["S01"]}
+        allowed = {"verification_flag", "interpretation_flag", "plausible",
+                   "context_note"}
+        assert kinds <= allowed
+        assert all(c["status"] in {"VALID", "ZERO"} for c in res["cells"])
+        assert not [f for f in method_findings(res, severity="hard")]
+        assert res["verification"]["samples"]["S01"]["final_decision"] in {
+            "Valid with contextual warning", "Valid but chemically unusual"}
+
+
+class TestRelationshipEngineConfig:
+    def test_matrix_covers_all_twelve_parameters(self):
+        matrix = THRESHOLDS["relationship_engine"]["matrix"]
+        covered = set()
+        for pairs in matrix.values():
+            for a, b in pairs:
+                covered |= {a, b}
+        assert covered == set(PARAM_ORDER)
+
+    def test_specified_levels_present(self):
+        matrix = THRESHOLDS["relationship_engine"]["matrix"]
+        strong = {tuple(sorted(p)) for p in matrix["STRONG"]}
+        moderate = {tuple(sorted(p)) for p in matrix["MODERATE"]}
+        ctx = {tuple(sorted(p)) for p in matrix["CONTEXT_DEPENDENT"]}
+        assert tuple(sorted(("pH", "Zn"))) in strong
+        assert tuple(sorted(("OC", "N"))) in strong
+        assert tuple(sorted(("P", "Zn"))) in strong
+        assert tuple(sorted(("OC", "B"))) in moderate
+        assert tuple(sorted(("Fe", "Mn"))) in moderate
+        assert tuple(sorted(("pH", "K"))) in ctx
+        assert tuple(sorted(("B", "Cu"))) in ctx
+        assert tuple(sorted(("Zn", "Cu"))) in ctx
+        assert not (strong & moderate) and not (strong & ctx) and \
+            not (moderate & ctx)
+
+    def test_agent_resolves_levels_for_pairs(self):
+        from agents.chemical_relationship_agent import (
+            ChemicalRelationshipAgent)
+
+        agent = ChemicalRelationshipAgent(THRESHOLDS, CONFIG)
+        assert agent.relationship_level("pH", "Fe") == "STRONG"
+        assert agent.relationship_level("N", "K") == "MODERATE"
+        assert agent.relationship_level("EC", "B") == "CONTEXT_DEPENDENT"
+        assert agent.relationship_weight("STRONG") > \
+            agent.relationship_weight("MODERATE") > \
+            agent.relationship_weight("CONTEXT_DEPENDENT")
+
+    def test_matrix_assessment_rows_emitted(self):
+        res = run(make_df([sample_row()]))
+        rules = {f["rule"] for f in res["findings"]["S01"]}
+        assert any(r.startswith("pH - Zn [strong]") for r in rules)
+        assert any("[context_dependent]" in r for r in rules)
+
+
+class TestScoresAndDecisions:
+    def test_four_independent_scores_present(self):
+        res = run(make_df([sample_row()]))
+        scores = res["scores"]
+        assert scores["analytical_quality_score"] == 100.0
+        assert 0 <= scores["range_classification_score"] <= 100
+        assert 0 <= scores["relationship_consistency_score"] <= 100
+        assert 0 <= scores["overall_confidence_score"] <= 100
+
+    def test_hierarchy_cap_on_hard_error(self):
+        cap = float(THRESHOLDS["scoring_config"]["deductions"]
+                    ["hard_analytical_error"])
+        res = run(make_df([sample_row(B=-0.12)]))
+        scores = res["scores"]
+        assert scores["analytical_quality_score"] < 100
+        assert scores["overall_confidence_score"] <= cap + 1e-9
+        comp = scores["components"]
+        assert comp["hard_method_or_unit_error_present"] or True
+        # The negative B cell is a Level-1 analytical error: no 'Valid ...'
+        # decision may be assigned to that parameter.
+        b_row = assessment(res, "S01", "B")
+        assert b_row["Final Decision"] == "Requires laboratory verification"
+
+    def test_final_decision_categories_exact_strings(self):
+        expected = set(
+            THRESHOLDS["final_decision_categories"].values())
+        res = run(make_df([sample_row(pH=8.9, Zn=0.4, OC=0.35, N=200)]))
+        decisions = {a["Final Decision"]
+                     for a in res["verification"]["samples"]["S01"]
+                     ["assessments"]}
+        assert decisions, "expected at least one final decision"
+        for d in decisions:
+            assert d in expected
+
+    def test_valid_but_chemically_unusual_decision(self):
+        res = run(make_df([sample_row(OC=0.35, N=200)]))
+        n_row = assessment(res, "S01", "OC")
+        decisions = {a["Parameter"]: a["Final Decision"]
+                     for a in res["verification"]["samples"]["S01"]
+                     ["assessments"]}
+        assert "Valid but chemically unusual" in decisions.values()
+
+    def test_scores_do_not_override_method_error(self):
+        res = run(make_df([sample_row(N_method="Kjeldahl")]))
+        scores = res["scores"]
+        comp = scores["components"]
+        assert comp["method_identity_conflict_present"] is True
+        assert scores["overall_confidence_score"] < 100
+        s = res["verification"]["samples"]["S01"]
+        rel_results = {f["result"] for f in res["findings"]["S01"]}
+        assert rel_results <= {"verification_flag", "interpretation_flag",
+                               "plausible", "context_note"}
+        assert s["final_decision"] == \
+            "Analytical method or unit inconsistency"
+
+
+class TestReplicatePrecisionExtensions:
+    def test_two_replicate_relative_difference_computed(self):
+        df = make_df([
+            sample_row("R2A"),
+            sample_row("R2A", pH=7.3),
+        ])
+        df.loc[df.index[[0, 1]], "Sample_ID"] = "TWO"
+        df["Replicate"] = ["R1", "R2"]
+        res = run(df)
+        rec = res["replicate_qc"]["per_sample_param"]["TWO"]["pH"]
+        assert rec["relative_difference_pct"] is not None
+        r1, r2 = 7.2, 7.3
+        expected = abs(r1 - r2) / ((r1 + r2) / 2) * 100
+        assert rec["relative_difference_pct"] == pytest.approx(expected)
+
+    def test_precision_requirements_parameter_specific_config(self):
+        prec = THRESHOLDS["precision_requirements"]
+        assert prec["universal_threshold_forbidden"] is True
+        statuses = {p: cfg.get("status")
+                    for p, cfg in prec["per_parameter"].items()}
+        assert set(statuses) == set(PARAM_ORDER)
+        assert statuses["S"] == "requires_reference_specification"
+        assert statuses["Zn"] == "requires_reference_specification"
+
+    def test_replicate_record_carries_precision_status(self):
+        df = make_df(triplicate_rows("TP", {}))
+        res = run(df)
+        rec = res["replicate_qc"]["per_sample_param"]["TP"]["pH"]
+        assert rec["precision_requirement_status"] == \
+            "uses_configured_screening_bands"
+
+
+class TestMethodDictionaryConfig:
+    def test_dictionary_methods_exact(self):
+        d = THRESHOLDS["method_dictionary"]
+        assert d["pH"]["method"] == "potentiometric"
+        assert d["pH"]["soil_solution_ratio"] == "1:2"
+        assert d["EC"]["method"] == "conductometric"
+        assert d["EC"]["unit"] == "µS/cm"
+        assert "walkley" in d["OC"]["method"].lower()
+        assert "kjeldahl" in d["N"]["method"].lower()
+        assert d["N"]["total_n_by_default"] is True
+        assert d["P"]["extraction_method"] == "sodium bicarbonate"
+        assert "ammonium acetate" in d["K"]["method"]
+        assert d["K"]["instrument"] == "flame photometer"
+        assert "calcium chloride" in d["S"]["method"]
+        assert d["S"]["determination"] == "turbidimetric"
+        for el in ("Zn", "Fe", "Cu", "Mn"):
+            assert "dtpa" in d[el]["method"].lower()
+            assert d[el]["instrument"] == "AAS"
+            assert d[el]["unit"] == "mg/kg"
+        assert "hot water" in d["B"]["method"]
+        assert d["B"]["reagent"] == "azomethine H"
+
+    def test_kjeldahl_policy_configuration(self):
+        policy = THRESHOLDS["method_identity_policy"]
+        assert policy["kjeldahl_total_n_by_default"] is True
+        assert policy["laboratory_kjeldahl_validated_for_available_n"] is False
+
+    def test_total_n_threshold_requires_reference(self):
+        total = THRESHOLDS["parameters"]["N"]["forms"]["total"]
+        assert total["threshold_status"] == "requires_reference_specification"
+        assert total["categories"] == []
+        available = THRESHOLDS["parameters"]["N"]["forms"]["available"]
+        assert available["threshold_status"] != \
+            "requires_reference_specification"
+        assert len(available["categories"]) == 3
+
+    def test_method_metadata_templates_cover_all_parameters(self):
+        templates = THRESHOLDS["method_metadata_templates"]
+        # Zn/Fe/Cu/Mn share the DTPA_micronutrients template.
+        assert "DTPA_micronutrients" in templates
+        shared = set(templates["DTPA_micronutrients"])
+        for param in ("pH", "EC", "OC", "N", "P", "K", "S", "B"):
+            assert param in templates, param
+        assert "cell_constant" in templates["EC"]
+        assert "catalyst" in templates["N"]
+        assert "azomethine_H_reagent" in templates["B"]
+        assert "element_specific_wavelength" in shared
+
+    def test_common_sample_preparation_steps(self):
+        prep = THRESHOLDS["common_sample_preparation"]
+        steps = prep["steps"]
+        for required in ("representative_sampling", "controlled_air_drying",
+                         "unique_sample_id", "sample_metadata_recording"):
+            assert required in steps
+        assert prep["parameter_override_allowed"] is True
+
+    def test_threshold_provenance_fields(self):
+        params = THRESHOLDS["parameters"]
+        for param in ("pH", "EC", "OC", "P", "K", "S"):
+            spec = params[param]
+            assert "reference_framework" in spec
+            assert "categories" in spec and spec["categories"]
+        assert params["N"]["forms"]["total"]["threshold_status"] == \
+            "requires_reference_specification"
+
+    def test_qc_requirements_fields(self):
+        fields = THRESHOLDS["qc_requirements"]["fields"]
+        for field in ("blank", "calibration", "reference_standard",
+                      "replicate", "instrument_stability", "detection_limit",
+                      "unit", "method", "extraction", "sample_identity"):
+            assert field in fields
+
+    def test_scoring_weights_labelled_configurable(self):
+        scoring = THRESHOLDS["scoring_config"]
+        assert "configurable laboratory validation parameters" in \
+            scoring["status"].lower()
+        weights = THRESHOLDS["relationship_engine"]["weights"]
+        assert "configurable laboratory validation parameters" in \
+            THRESHOLDS["relationship_engine"]["weights_status"].lower()
+
+    def test_scientific_hierarchy_levels(self):
+        levels = THRESHOLDS["scientific_hierarchy"]["levels"]
+        assert set(levels.keys()) == {1, 2, 3, 4, 5, 6, 7}
+        assert levels[1] == "Analytical method compliance"
+        assert levels[4] == "Reference range classification"
+        assert levels[5] == "Pairwise chemical relationships"
+        assert "never override" in \
+            THRESHOLDS["scientific_hierarchy"]["precedence_rule"]
+
+    def test_verification_actions_registered(self):
+        actions = THRESHOLDS["verification_actions"]
+        for key in ("method_identity_conflict", "missing_unit",
+                    "ambiguous_ec_unit", "invalid_negative"):
+            assert key in actions

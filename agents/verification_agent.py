@@ -1,10 +1,17 @@
-"""Agent 6: Verification Agent.
+"""Agent 7: Verification Agent.
 
-Integrates outputs of Agents 1-5 into per-parameter assessments and an overall
-sample status. Preserves the distinction between fertility classification,
-consistency assessment and verification recommendation, and never treats a
-fertility category (Deficient / Very High / Alkaline ...) as proof of
-analytical error or accuracy.
+Integrates outputs of all upstream agents into per-parameter assessments and an
+overall sample status. Adds SoilVerify.AI final decision categories:
+
+  Valid and chemically consistent / Valid but chemically unusual /
+  Valid with contextual warning / Analytical method or unit inconsistency /
+  Requires laboratory verification
+
+Preserves the distinction between fertility classification, consistency
+assessment and verification recommendation, and never treats a fertility
+category as proof of analytical error. A confirmed higher-level analytical
+error can never be overridden by lower-level relationship findings
+(scientific_hierarchy precedence).
 """
 
 from __future__ import annotations
@@ -19,31 +26,75 @@ STATUS_ACCEPTABLE_VERIFY = "ACCEPTABLE WITH VERIFICATION"
 STATUS_VERIFICATION = "VERIFICATION REQUIRED"
 STATUS_INCOMPLETE = "INCOMPLETE"
 
+METHOD_UNIT_CODES = {"method_identity_conflict", "missing_unit",
+                     "unit_mismatch", "invalid_method", "ambiguous_ec_unit",
+                     "aas_without_extraction", "invalid_extraction"}
+OTHER_HARD_CODES = set()   # reserved
+ESCALATING_SOFT_CODES = {"possible_transcription_error"}
+
 
 class VerificationAgent:
-    NAME = "Agent 6 - Verification"
+    NAME = "Agent 7 - Verification"
 
     def __init__(self, thresholds, config):
         self.thresholds = thresholds
         self.config = config
+        self.decisions = thresholds.get("final_decision_categories", {}) or {}
 
     # ------------------------------------------------------------------
     def assess_sample(self, sample_id, rep_records, classifications,
-                      findings) -> dict:
+                      findings, method_findings=None) -> dict:
         """rep_records: {param: replicate QC record}; classifications: {param: cls rec}."""
+        method_findings = method_findings or []
+        method_hard_by_param = {}
+        method_soft_by_param = {}
+        for f in method_findings:
+            bucket = method_hard_by_param if f.get("severity") == "hard" \
+                else method_soft_by_param
+            bucket.setdefault(f.get("parameter"), []).append(f)
+
+        rel_flags_by_param = {}
+        interp_by_param = {}
+        context_by_param = {}
+        for f in findings:
+            result = f.get("result")
+            if result == "verification_flag":
+                for p in f.get("parameters", []):
+                    rel_flags_by_param.setdefault(p, []).append(f)
+            elif result == "interpretation_flag":
+                for p in f.get("parameters", []):
+                    interp_by_param.setdefault(p, []).append(f)
+            elif result == "plausible":
+                # Consistent pairs confirm internal coherence; they must not
+                # push a parameter into 'Valid but chemically unusual'.
+                for p in f.get("parameters", []):
+                    context_by_param.setdefault(p, []).append(f)
+            elif result == "context_note":
+                for p in f.get("parameters", []):
+                    context_by_param.setdefault(p, []).append(f)
+
         assessments = []
         counts = {"acceptable": 0, "requiring_verification": 0, "invalid": 0,
                   "missing": 0, "fertility_deficiencies": 0, "very_high": 0}
         drivers = {"incomplete": False, "verification": False, "verify_with": False}
         major_flags = []
         actions = []
+        decisions_seen = []
+
         for param in PARAM_ORDER:
             if param not in rep_records:
                 continue
             rec = rep_records[param]
             cls = classifications.get(param, {})
-            row = self._assess_parameter(param, rec, cls)
+            row = self._assess_parameter(
+                param, rec, cls,
+                method_hard_by_param.get(param, []),
+                method_soft_by_param.get(param, []),
+                rel_flags_by_param.get(param, []),
+                interp_by_param.get(param, []),
+                context_by_param.get(param, []))
             assessments.append(row)
+            decisions_seen.append(row.get("Final Decision"))
             self._tally(row, counts, drivers, actions)
         for f in findings:
             if f.get("result") == "verification_flag":
@@ -51,11 +102,21 @@ class VerificationAgent:
                 major_flags.append(
                     f"{f['rule']}: {f['observation']} Recommendation: "
                     f"{f.get('recommendation') or ''}".strip())
+        for f in method_findings:
+            if f.get("severity") == "hard":
+                drivers["verification"] = True
+                major_flags.append(
+                    f"{f['code']} ({f['parameter']}): {f['message']}")
+            elif f.get("code") in ESCALATING_SOFT_CODES:
+                # Only actionable soft warnings raise the sample status;
+                # informational assumptions stay visible but do not escalate.
+                drivers["verify_with"] = True
         status = self._overall_status(drivers)
         return {
             "sample_id": sample_id,
             "assessments": assessments,
             "overall_status": status,
+            "final_decision": self._overall_final_decision(decisions_seen),
             "counts": counts,
             "major_flags": major_flags,
             "recommended_actions": actions,
@@ -65,7 +126,38 @@ class VerificationAgent:
         }
 
     # ------------------------------------------------------------------
-    def _assess_parameter(self, param, rec, cls):
+    def _final_decision_for(self, param_kind, method_hards, rel_flags, interps,
+                            cls):
+        d = self.decisions
+        if param_kind in {"missing", "invalid_negative", "invalid_other"}:
+            return d.get("requires_verification",
+                         "Requires laboratory verification")
+        if any(h.get("code") in METHOD_UNIT_CODES for h in method_hards):
+            return d.get("method_or_unit_inconsistency",
+                         "Analytical method or unit inconsistency")
+        if rel_flags:
+            return d.get("valid_context_warning",
+                         "Valid with contextual warning")
+        if interps:
+            return d.get("valid_unusual", "Valid but chemically unusual")
+        return d.get("valid_consistent", "Valid and chemically consistent")
+
+    def _overall_final_decision(self, decisions):
+        order = [
+            self.decisions.get("method_or_unit_inconsistency"),
+            self.decisions.get("requires_verification"),
+            self.decisions.get("valid_context_warning"),
+            self.decisions.get("valid_unusual"),
+            self.decisions.get("valid_consistent"),
+        ]
+        for candidate in order:
+            if candidate in decisions:
+                return candidate
+        return decisions[-1] if decisions else None
+
+    # ------------------------------------------------------------------
+    def _assess_parameter(self, param, rec, cls, method_hards, method_softs,
+                          rel_flags, interps, contexts):
         statuses = rec["statuses"]
         unit = cls.get("unit", "")
         value_used = rec["validated_mean"]
@@ -79,6 +171,7 @@ class VerificationAgent:
             "Acceptable": "Verify",
             "Internal Consistency Assessment": "",
             "Recommended Action": None,
+            "Final Decision": "",
             "_kind": "",
         }
         negatives = [c for c in rec["cells"] if c["status"] == "NEGATIVE"]
@@ -91,6 +184,8 @@ class VerificationAgent:
                        **{"Internal Consistency Assessment":
                           "Required parameter unavailable.",
                           "Recommended Action": "Provide the missing measurement.",
+                          "Final Decision": self._final_decision_for(
+                              "missing", [], [], [], cls),
                           "_kind": "missing"})
             return row
         if negatives:
@@ -101,7 +196,8 @@ class VerificationAgent:
                 Acceptable="No - Verify",
                 **{"Internal Consistency Assessment":
                    f"Invalid negative value(s) detected ({shown}); validated mean not available.",
-                   })
+                   "Final Decision": self._final_decision_for(
+                       "invalid_negative", [], [], [], cls)})
             row["Assessment Range"] = ""
             row["Recommended Action"] = (
                 "Review calibration, blank correction, extraction, dilution and "
@@ -117,7 +213,9 @@ class VerificationAgent:
                        **{"Internal Consistency Assessment":
                           f"Impaired by non-interpretable cell(s): {bad}.",
                           "Recommended Action":
-                          "Correct the data handling problem and re-assess."})
+                          "Correct the data handling problem and re-assess.",
+                          "Final Decision": self._final_decision_for(
+                              "invalid_other", [], [], [], cls)})
             row["_kind"] = "invalid_other"
             return row
 
@@ -147,6 +245,11 @@ class VerificationAgent:
             row["Recommended Action"] = rec.get("recommended_action")
         if rec["stats"]["cv_note"]:
             consistency_parts.append(f"CV: {rec['stats']['cv_note']}")
+        if rec.get("relative_difference_pct") is not None and \
+                len(rec["cells"]) == 2:
+            consistency_parts.append(
+                f"two-replicate relative difference "
+                f"{rec['relative_difference_pct']:.1f}%")
         if cls.get("close_to_threshold"):
             consistency_parts.append(
                 f"value close to classification boundary {cls['nearest_boundary']:g}")
@@ -162,10 +265,27 @@ class VerificationAgent:
                     "reference framework.")
         if cls.get("upper_limit_message"):
             consistency_parts.append(cls["upper_limit_message"])
+        if method_softs:
+            for f in method_softs[:3]:
+                consistency_parts.append(f"note: {f['message']}")
+        if method_hards:
+            codes = ", ".join(sorted({h["code"] for h in method_hards}))
+            messages = "; ".join(h["message"] for h in method_hards)
+            consistency_parts.append(
+                f"METHODOLOGICAL INCONSISTENCY ({codes}): {messages}")
+            acceptable = "No - Verify"
+            if not row.get("Recommended Action"):
+                row["Recommended Action"] = "; ".join(
+                    h.get("action") for h in method_hards if h.get("action"))
+            elif any(h.get("action") for h in method_hards):
+                row["Recommended Action"] = "; ".join(
+                    h.get("action") for h in method_hards if h.get("action"))
         row["Acceptable"] = acceptable
         row["Internal Consistency Assessment"] = (
             "Consistent - " + "; ".join(consistency_parts)) if consistency_parts else "Consistent"
-        row["_kind"] = "valid"
+        row["_kind"] = ("method_inconsistency" if method_hards else "valid")
+        row["Final Decision"] = self._final_decision_for(
+            row["_kind"], method_hards, rel_flags, interps, cls)
         return row
 
     def _tally(self, row, counts, drivers, actions):
@@ -175,6 +295,9 @@ class VerificationAgent:
             drivers["incomplete"] = True
         elif kind in {"invalid_negative", "invalid_other"}:
             counts["invalid"] += 1
+            drivers["verification"] = True
+        elif kind == "method_inconsistency":
+            counts["requiring_verification"] += 1
             drivers["verification"] = True
         elif row["Acceptable"] == "Yes":
             counts["acceptable"] += 1
@@ -199,15 +322,21 @@ class VerificationAgent:
 
     # ------------------------------------------------------------------
     def run(self, validation, replicate_qc, classifications_by_sample,
-            findings_by_sample):
+            findings_by_sample, method_result=None):
         samples = list(replicate_qc["per_sample_param"].keys())
+        method_findings_by_sample = {}
+        for f in (method_result or {}).get("findings", []):
+            method_findings_by_sample.setdefault(f["sample_id"], []).append(f)
         results = {}
         negative_reports = []
         for sid in samples:
-            res = self.assess_sample(sid, replicate_qc["per_sample_param"][sid],
-                                     classifications_by_sample.get(sid, {}),
-                                     findings_by_sample.get(sid, []))
+            res = self.assess_sample(
+                sid, replicate_qc["per_sample_param"][sid],
+                classifications_by_sample.get(sid, {}),
+                findings_by_sample.get(sid, []),
+                method_findings_by_sample.get(sid, []))
             results[sid] = res
+            res["method_findings"] = method_findings_by_sample.get(sid, [])
             for row in res["assessments"]:
                 detail = row.get("negative_detail")
                 if detail:

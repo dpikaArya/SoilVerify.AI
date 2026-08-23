@@ -12,7 +12,7 @@ from __future__ import annotations
 import pandas as pd
 
 from analysis.config_loader import PARAM_ORDER
-from analysis.stats_utils import cv_band, replicate_stats
+from analysis.stats_utils import cv_band, relative_difference_pct, replicate_stats
 
 
 VALID_CELL_STATUSES = {"VALID", "ZERO"}
@@ -26,6 +26,7 @@ class ReplicateQualityAgent:
         self.config = config
         qc = thresholds.get("triplicate_qc", {}) or {}
         self.cv_bands_cfg = qc.get("cv_bands", [])
+        self.precision_cfg = thresholds.get("precision_requirements", {}) or {}
         neg = thresholds.get("negative_value_rules", {}) or {}
         self.one_neg = neg.get("replicate_rule_one_negative", {}) or {}
         self.two_neg = neg.get("replicate_rule_two_or_more_negative", {}) or {}
@@ -85,6 +86,17 @@ class ReplicateQualityAgent:
             "recommended_action": None,
             "flags": [],
         }
+        if len(valid_numbers) == 2:
+            rec["relative_difference_pct"] = relative_difference_pct(
+                valid_numbers[0], valid_numbers[1])
+        else:
+            rec["relative_difference_pct"] = None
+        prec = (self.precision_cfg.get("per_parameter", {}) or {}).get(
+            ordered[0]["parameter"], {}) or {}
+        rec["precision_requirement_status"] = prec.get(
+            "status", "uses_configured_screening_bands")
+        rec["precision_limit_two_replicates"] = prec.get(
+            "two_replicate_relative_difference_limit")
         rec["validated_mean"] = stats["mean"] if all_valid else None
         rec["primary_value_source"] = (
             "mean of all replicates" if all_valid and len(ordered) > 1 else

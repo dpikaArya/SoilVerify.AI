@@ -1,125 +1,177 @@
-# Scientific logic of the verification system
+# Scientific logic of SoilVerify.AI
 
 This document explains every deterministic decision the software makes.
-All numeric limits referenced here live in `thresholds.yaml`; nothing is
-hard-coded in Python.
+All numeric limits, method definitions, relationship rules and score weights
+live in `thresholds.yaml`; nothing is hard-coded in Python.
 
 > **Standing limitation:** Internal consistency does not establish analytical
 > accuracy. Analytical accuracy requires comparison with an accepted reference
-> method or laboratory.
+> method or laboratory. This framework is a verification aid, not a diagnostic
+> or regulatory instrument.
 
 ---
 
-## 1. Range classification
+## 0. The six-layer framework
 
-### 1.1 First-match band evaluation
+| Layer | Question answered | Where |
+|---|---|---|
+| L1 Analytical QC & data integrity | Is each value internally valid (numeric, non-negative, plausible)? | Data Validation Agent |
+| L2 Method & unit compliance | Was a defensible analytical method declared/assumed, in a coherent unit? | Method Validation Agent |
+| L3 Replicate precision | Do replicates agree within configured bands? | Replicate Quality Agent |
+| L4 Reference range classification | Where does the value fall relative to configured screening bands? | Range Classification Agent |
+| L5 Pairwise chemical relationships | Are parameter combinations chemically coherent? | Chemical Relationship Agent |
+| L6 Verification & decision assembly | What follows, at what severity, and what should be verified? | Verification Agent + scores + records |
 
-For each parameter, category bands are evaluated **in the order they are listed
-in `thresholds.yaml`** and the FIRST matching band wins. This makes boundary
-behaviour fully deterministic.
+Precedence rule (`scientific_hierarchy` in thresholds.yaml): a lower level must
+never override a confirmed higher-level analytical error.
 
-### 1.2 Corrected inequality conventions
+## 1. Exact laboratory method dictionary
 
-The original specification contained inequalities that could never fire
-(`>12.4 = Low`, `<50 = Very High`). These were corrected:
+`method_dictionary` defines one exact default method per parameter
+(potentiometric pH 1:2; conductometric EC; Walkley–Black OC; Kjeldahl N;
+Olsen P; ammonium-acetate K by flame photometer; CaCl2/turbidimetric S;
+DTPA + AAS Zn/Fe/Mn/Cu; hot-water + azomethine-H B) plus recognised aliases.
 
-* P (kg/ha): `Low < 12.4` | `Medium 12.4–22.4` | `High 22.4–50` | `Very High > 50`
-* K (kg/ha): `Low < 137` | `Medium 137–337` | `High > 337`
-* pH: `Strongly Acidic < 5.5` | `Moderately Acidic 5.5–6.0` |
-      `Slightly Acidic 6.0–6.5` | `Normal 6.5–8.7` | `Alkaline immediately above 8.70`
+* No declaration → dictionary default assumed; soft informational note only.
+* Declaration not in the dictionary → hard `invalid_method`.
+* AAS micro result without DTPA extraction declaration → hard error.
 
-Band edges therefore form continuous coverage — no gaps, no double claims.
-At P = 22.4 exactly, Medium wins because it is listed first; at 22.41, High applies.
+### 1.1 Kjeldahl / Available-N identity policy
 
-### 1.3 Boundary proximity note
+Kjeldahl determines Total N. With
+`laboratory_kjeldahl_validated_for_available_n: false`, a Kjeldahl-labelled
+result reported as Available N raises a HARD `method_identity_conflict`;
+the value never enters Available-N fertility bands and is resolved to Total N,
+which is reported as **"Not assessed - requires reference specification"**
+because no authoritative Total N band has been supplied. Declaring an available-N
+index method (e.g. alkaline permanganate) or declaring the form as Total N
+(`TOTAL_N` column) avoids the conflict.
 
-If a value lies within `boundary_proximity_relative_tolerance` (default 2%,
-relative) of a classification boundary, a note is attached:
-"Value lies within 2% of the classification boundary X; interpret with care."
-Exact boundary hits do not trigger the note (they are already resolved by §1.1).
+## 2. Unit normalization
 
-### 1.4 Micronutrient philosophy
+Original value AND unit are always retained verbatim; conversions happen only
+in the computation layer and produce conversion records:
 
-Zn, Fe, Mn, Cu and B thresholds in the YAML are **deficiency screening
-thresholds only**. They are never treated as upper permissible or toxicity
-limits. When no upper limit is supplied (`upper_limit_configured: false`),
-every micronutrient row reports:
+* EC µS/cm ↔ dS/m factor exactly 1000; dual reporting.
+* mg/kg ≡ ppm numerically for dilute soil concentrations — original unit kept.
+* N/P/K kg/ha never inter-converted with mass-basis units (hard `unit_mismatch`).
+* `mS/cm` / `mmhos/cm` → hard `ambiguous_ec_unit`.
 
-    "No upper permissible limit configured."
+## 3. Common sample preparation
 
-When a value is at least `micronutrient_verify_multiplier` (default 2.0) times
-its deficiency threshold, an additional recommendation is attached to interpret
-the value according to soil type, extraction method and applicable reference
-framework. The parameter remains analytically acceptable ("Yes - with
-verification") — high micronutrient values are **never rejected** merely for
-being large.
+`common_sample_preparation` records representative sampling, controlled air
+drying, 2 mm sieving, unique sample IDs and metadata recording as shared
+assumptions; per-parameter overrides are allowed where declared.
 
-Example (sample S01): Fe = 10.57 → ratio 2.35; Zn = 14.199 → ratio 23.7;
-Mn = 46.16 → ratio 13.2 (threshold 3.5); Cu = 6 → ratio 30. All four carry the
-verification recommendation; none is declared invalid.
+## 4. Range classification
 
----
+### 4.1 First-match band evaluation
 
-## 2. Replicate quality control
+Bands are evaluated **in thresholds.yaml order**; first match wins. Corrected
+conventions: P Low <12.4 / Medium 12.4–22.4 / High 22.4–50 / Very High >50;
+K Low <137 / Medium 137–337 / High >337; pH exactly three bands —
+Acidic <6.5, Neutral 6.5–8.7, Alkaline >8.7 (values above 9.3 stay Alkaline
+with a review-sodicity note).
 
-See `docs/triplicate_quality_control.md` for full rules. Summary:
+### 4.2 Boundary proximity
 
-* CV bands come from YAML rules (e.g., `CV% <= 5` → Excellent).
-* Any negative replicate ⇒ that parameter's mean is NOT used
-  (`validated_mean = None`) and the parameter is marked for verification;
-  ≥2 negatives escalate to Critical Verification Required.
-* All-zero triplicates raise a zero-result flag against the reporting limit.
+Within 2% (relative) of a boundary a care note is attached; exact hits do not
+trigger it.
 
-## 3. Correlations use independent means only
+### 4.3 Micronutrient philosophy
 
-Pearson and Spearman matrices (≥3 samples) are computed on **validated sample
-means**, one row per sample. For a 12-sample × 3-replicate dataset every pair has
-exactly `n_pairs = 12` — never 36. Parameters whose validated mean is unavailable
-(negative replicates) drop out of affected pairs; `n_pairs` reflects this.
+Deficiency screening thresholds only; never upper limits ("No upper permissible
+limit configured."). Values ≥2× threshold get an interpret-with-context
+recommendation but are never rejected for being large.
 
-Guards: n < 3 → not applicable; zero-variance input → correlation suppressed
-with an explanatory note instead of NaN.
+### 4.4 Requires-reference-specification
 
-Strength labels follow YAML cutoffs (e.g., |r| ≥ 0.7 strong, ≥ 0.4 moderate,
-else weak).
+Parameters/forms without an authoritative source (Total N; some two-replicate
+precision limits) classify as "Not assessed - requires reference specification"
+with `reference_status` set — never invented thresholds.
 
-## 4. Outlier screening
+## 5. Replicate quality control
 
-Two complementary screens, both per parameter across samples:
+CV/SD bands from YAML. Any negative replicate blocks the validated mean;
+≥2 negatives escalate. Two-replicate sets use relative difference:
+`|a−b| / ((a+b)/2) × 100`. Per-parameter precision requirements live under
+`precision_requirements`; those without authoritative limits are marked
+`requires_reference_specification` and use configured screening bands only.
 
-* **IQR screen**: below Q1 − 1.5·IQR or above Q3 + 1.5·IQR.
-* **Modified z-score screen**: |0.6745·(x − median)/MAD| above the YAML cutoff
-  (default 3.5). If MAD = 0 the screen notes it cannot discriminate and skips.
+## 6. Correlations on independent means
 
-Outliers are flagged, never removed. Sample S08's K = 1450 kg/ha is preserved in
-Raw_Data, classified Very High, and listed in Outlier_Check.
+Pearson/Spearman matrices (≥3 samples) use validated sample means — n_pairs
+equals sample count, never replicate count. Zero-variance inputs suppress with
+a note instead of NaN.
 
-## 5. PCA (optional, ≥10 samples)
+## 7. Outlier screening
 
-Standardised eigendecomposition (symmetric `eigh`, sign-fixed loadings),
-explained-variance ratios, per-sample PC1/PC2 scores. PCA is descriptive only:
-it never changes any status, count or recommendation.
+IQR (Q1−1.5·IQR, Q3+1.5·IQR) and modified z-score (MAD-based, cutoff from YAML).
+Outliers flagged, never removed. PCA (≥10 samples) is descriptive only.
 
-## 6. Interrelationship assessment
+## 8. Relationship engine
 
-See `docs/interrelationship_rules.md`. Findings have exactly three possible
-results: `verification_flag`, `plausible`, or `context_note`. Context notes
-never change overall status; verification flags do.
+A configured matrix assigns every pair one of STRONG (weight 1.0), MODERATE
+(0.6), CONTEXT_DEPENDENT (0.3). Per-pair logic evaluates category/value
+combinations and emits findings:
 
-## 7. Reference-method validation module
+* `verification_flag` — verify-recommendation patterns (e.g. alkaline pH while a
+  micronutrient sits far above its deficiency threshold).
+* `interpretation_flag` — fixed interpretation messages such as
+  "Chemically plausible micronutrient constraint pattern.",
+  "Consistent low organic carbon and nitrogen status.",
+  "Potential P Zn interaction requiring agronomic interpretation.",
+  "Review soil redox and drainage context if available."
+* `plausible` — consistent pairs (recorded, no consequence).
+* `context_note` — matrix-level context rows; also used when a partner
+  parameter is unclassified (e.g. N during an identity conflict).
 
-Optional comparison against a reference laboratory dataset produces per-parameter
-MAE, RMSE, bias (rapid − reference), mean absolute % difference, Pearson/Spearman
-correlation, R², and an agreement status band from YAML
-(Good ≤10%, Moderate ≤20%, else Poor). This module exists precisely because
-internal consistency alone cannot establish accuracy.
+**All relationship findings are soft**: they can recommend verification but can
+never invalidate a measurement or override Levels 1–3 problems. The framework
+never declares a measurement "wrong".
 
-## 8. Guarantees enforced by tests
+## 9. Four independent scores
+
+From `scoring_config` only:
+
+1. Analytical Quality = 100 − cell penalties − hard method/unit penalties −
+   replicate failures.
+2. Range Classification = share of parameters classifiable against supplied
+   reference bands.
+3. Relationship Consistency = 100 − weighted verification-flag penalties.
+4. Overall Confidence = weighted combination, CAPPED at the
+   `hard_analytical_error` deduction (default 40) whenever any hard
+   analytical/method error exists.
+
+Weights/deductions are labelled *configurable laboratory validation parameters*
+— they require laboratory validation before external use and are NOT accuracy
+metrics.
+
+## 10. Final decision categories
+
+Exact strings from `final_decision_categories`: Valid and chemically consistent /
+Valid but chemically unusual / Valid with contextual warning /
+Requires laboratory verification / Analytical method or unit inconsistency.
+Sample-level decision takes the most serious parameter decision in hierarchy
+order.
+
+## 11. Verification data model
+
+Every parameter × replicate produces a record containing sample/replicate IDs,
+raw value, unit, normalized value, declared vs assumed lineage, validation
+status, classification, findings, final decision and action keys — emitted to
+the `Verification_Records` sheet.
+
+## 12. Guarantees enforced by tests
 
 1. Thresholds are configuration-driven (modifying YAML changes output).
 2. Fertility deficiencies never mark a measurement invalid.
 3. No finding ever declares a measurement "wrong".
-4. Units are declared, never silently converted.
+4. Units are declared, never silently converted; originals retained.
 5. No claim of analytical accuracy anywhere in outputs.
 6. Raw original columns survive into Raw_Data untouched.
 7. Negative values are preserved verbatim and never imputed.
+8. Soft relationship warnings never become hard errors.
+9. Hard method/unit errors cap the Overall Confidence Score.
+10. Parameters lacking reference specifications are reported as such, never
+    force-classified.

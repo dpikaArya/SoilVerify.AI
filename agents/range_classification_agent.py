@@ -73,14 +73,20 @@ class RangeClassificationAgent:
         self.no_upper_limit_msg = screening.get(
             "missing_upper_limit_message", "No upper permissible limit configured.")
 
-    def classify(self, parameter: str, value):
-        """Classify one numeric value. Returns a result dict; never mutates data."""
+    def classify(self, parameter: str, value, form=None):
+        """Classify one numeric value. Returns a result dict; never mutates data.
+
+        form selects the reported-form threshold structure (used for nitrogen:
+        'available' vs 'total'). A threshold structure whose status is
+        'requires_reference_specification' is never classified.
+        """
         params = self.thresholds.get("parameters", {})
         spec = params.get(parameter)
         out = {
             "parameter": parameter,
             "value": value,
             "unit": (spec or {}).get("unit", ""),
+            "form": form,
             "category": "Not assessed",
             "assessment_range": "",
             "close_to_threshold": False,
@@ -88,14 +94,37 @@ class RangeClassificationAgent:
             "notes": [],
             "verify_recommendation": None,
             "upper_limit_message": None,
+            "reference_status": None,
         }
         if value is None or spec is None:
             if spec is not None:
                 out["assessment_range"] = "; ".join(
                     str(c.get("rule", "")) for c in spec.get("categories", []))
             return out
+
+        categories = spec.get("categories", [])
+        forms = spec.get("forms") or {}
+        if form and form in forms:
+            form_spec = forms[form] or {}
+            out["reference_status"] = form_spec.get(
+                "threshold_status",
+                spec.get("threshold_status"))
+            if form_spec.get("threshold_status") == \
+                    "requires_reference_specification" or \
+                    not form_spec.get("categories"):
+                out["category"] = \
+                    "Not assessed - requires reference specification"
+                out["reference_status"] = "requires_reference_specification"
+                out["assessment_range"] = str(form_spec.get(
+                    "note", "No authoritative reference specification supplied."))
+                out["notes"].append(
+                    f"No {form}-basis reference specification has been supplied "
+                    f"for {parameter}; no fertility classification is applied.")
+                return out
+            categories = form_spec.get("categories", [])
+
         boundaries = []
-        for cat in spec.get("categories", []):
+        for cat in categories:
             parsed = parse_rule(cat.get("rule", ""))
             boundaries.extend(rule_boundaries(cat.get("rule", "")))
             if out["category"] == "Not assessed" and eval_rule(parsed, float(value)):
