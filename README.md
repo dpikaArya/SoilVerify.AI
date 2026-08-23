@@ -1,7 +1,7 @@
 # Soil Health Card Parameter Verification Agent
 
 An agentic AI system that verifies Soil Health Card (SHC) soil-test parameters for
-**internal consistency, plausibility and interrelationship coherence**.
+**internal consistency, plausibility and interrelationship coherence** [under-development].
 
 The system supports:
 
