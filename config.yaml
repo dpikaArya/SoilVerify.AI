@@ -1,0 +1,84 @@
+# =============================================================================
+# Soil Health Card Parameter Verification Agent
+# config.yaml - PROJECT / RUN CONFIGURATION (non-scientific settings)
+# =============================================================================
+# Scientific thresholds live in thresholds.yaml. Agent behaviour lives in
+# agent.yaml. This file only controls paths, units, reporting and statistics.
+# =============================================================================
+
+project:
+  name: "Soil Health Card Parameter Verification Agent"
+  root: "."          # resolved relative to this file's directory
+
+paths:
+  input_dir: "data"
+  output_dir: "reports"
+  thresholds_file: "thresholds.yaml"
+  agent_file: "agent.yaml"
+
+input:
+  supported_formats: [".csv", ".xlsx", ".xls"]
+  required_columns: ["Sample_ID"]
+  optional_columns: ["Replicate"]
+  parameter_column_aliases:
+    PH: pH
+    EC: EC
+    OC: OC
+    ORGANIC_CARBON: OC
+    N: N
+    AVAILABLE_N: N
+    P: P
+    AVAILABLE_P: P
+    K: K
+    AVAILABLE_K: K
+    S: S
+    AVAILABLE_S: S
+    ZN: Zn
+    FE: Fe
+    MN: Mn
+    CU: Cu
+    B: B
+  missing_tokens: ["", "NA", "N/A", "NAN", "NULL", "-", "?"]
+
+reporting:
+  excel_filename: "soil_health_assessment.xlsx"
+  markdown_report: true
+  markdown_filename_stem: "soil_health_report"
+  not_applicable_text: "Not applicable for this dataset."
+  preserve_raw_data_exactly: true
+
+default_units:
+  pH: "dimensionless"
+  EC: "µS/cm"
+  OC: "%"
+  N: "kg/ha"
+  P: "kg/ha"
+  K: "kg/ha"
+  S: "ppm"
+  Zn: "mg/kg"
+  Fe: "mg/kg"
+  Mn: "mg/kg"
+  Cu: "mg/kg"
+  B: "ppm"
+
+statistics:
+  correlation_methods: ["pearson", "spearman"]
+  alpha: 0.05
+  min_samples_for_correlation: 3
+  min_samples_for_pca: 10
+  treat_replicates_as_independent_observations: false   # MUST stay false
+
+outliers:
+  method: ["iqr_fence", "modified_z"]
+  iqr_factor: 1.5
+  modified_z_threshold: 3.5
+  remove_outliers: false     # never removed, only flagged
+
+pca:
+  standardize: true
+  max_components_reported: 5
+
+replicates:
+  default_type: "technical/analytical replicates"
+  expected_count: 3
+  require_confirmation_if_mixed: true

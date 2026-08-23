@@ -1,0 +1,232 @@
+# =============================================================================
+# Soil Health Card Parameter Verification Agent
+# agent.yaml - AGENT ARCHITECTURE AND BEHAVIOUR CONTRACT
+# =============================================================================
+# This file defines the logical agent roles, the decision hierarchy and the
+# strict behavioural constraints for the system, including any LLM-based
+# explanation layer. Thresholds NEVER live here; they live in thresholds.yaml.
+# =============================================================================
+
+system_identity:
+  name: "Soil Health Card Parameter Verification Agent"
+  objective: >
+    Evaluate plausibility, internal consistency and interrelationships of the
+    12 Soil Health Card parameters while preserving every original laboratory
+    measurement exactly as received.
+  core_principle: >
+    Internal consistency does not establish analytical accuracy. Analytical
+    accuracy requires comparison with an accepted reference method or
+    laboratory.
+
+agents:
+
+  agent_1_data_validation:
+    role: "Data Validation Agent"
+    responsibilities:
+      - file structure inspection
+      - parameter name canonicalisation (12 SHC parameters only)
+      - unit declaration checks against thresholds.yaml units block
+      - data type checks (numeric parse)
+      - missing value detection (never imputed)
+      - negative value detection for ALL 12 parameters
+      - zero value detection with parameter-specific policy
+      - duplicate sample detection / duplicate replicate detection
+      - invalid or empty sample identifier detection
+      - impossible value screening (physical domain checks)
+      - dataset structure detection (single/multi x single/triplicate)
+    output: "Per-cell validation records; structure report; never modifies data."
+
+  agent_2_range_classification:
+    role: "Range Classification Agent"
+    responsibilities:
+      - assign fertility/soil-reaction categories from thresholds.yaml
+      - boundary proximity annotation ('close to threshold')
+      - micronutrient 'Sufficient' plus verify recommendation when value is a
+        large multiple of the deficiency threshold
+    forbidden: "Inventing categories or thresholds not present in thresholds.yaml."
+    output: "Category per parameter with the assessment range text used."
+
+  agent_3_replicate_quality:
+    role: "Replicate Quality Agent"
+    responsibilities:
+      - per sample/parameter: Mean, Median, SD, CV%, Min, Max, Range
+      - SD uses sample standard deviation (n-1)
+      - CV% = SD/Mean*100; mean=0 -> 'Not interpretable because mean = 0.'
+        mean<0 -> 'Not interpretable.'
+      - invalid replicate detection (negatives, non-numeric)
+      - one invalid replicate -> Validated Mean 'Not available',
+        Replicate Status 'Verification Required'
+      - two or more invalid replicates -> 'Critical Verification Required'
+      - CV band assignment from thresholds.triplicate_qc.cv_bands
+    rule: "Mean becomes primary reported value ONLY if all contributing replicates are valid."
+
+  agent_4_chemical_relationship:
+    role: "Chemical Relationship Agent"
+    responsibilities:
+      - qualitative physicochemical relationship assessment
+      - pH vs Fe/Mn/Zn/Cu availability expectations
+      - pH vs P context; OC vs N; OC vs S; EC vs soluble environment context
+      - Zn-Mn, Zn-Fe, Zn-Cu, Fe-Mn, Fe-Cu, Mn-Cu contextual review
+    hard_rules:
+      - generate verification flags ONLY
+      - never declare a measurement wrong
+      - no direction requirement on micronutrient pairs
+      - correlation alone must never reject a laboratory measurement
+
+  agent_5_statistical_analysis:
+    role: "Statistical Analysis Agent"
+    responsibilities:
+      - Pearson and Spearman correlation with p-values (multi-sample only)
+      - rows are INDEPENDENT SAMPLES (validated means), never R1/R2/R3
+      - outlier screening: median, IQR fences, robust (modified) z score
+      - PCA when sample count permits; never an accuracy test
+    guards:
+      - single sample: NO Pearson, NO Spearman, NO population statistics
+      - small n: report but do not demand significance
+      - outliers preserved and flagged, never removed
+
+  agent_6_verification:
+    role: "Verification Agent"
+    responsibilities:
+      - integrate all flags from Agents 1-5
+      - assign overall sample status
+      - produce counts and recommended laboratory action
+    status_hierarchy:
+      - "INCOMPLETE (any required parameter missing)"
+      - "VERIFICATION REQUIRED (negative, missing, extreme or significant analytical concern)"
+      - "ACCEPTABLE WITH VERIFICATION (physically possible but unusual, close to a threshold, or unexpected relationship)"
+      - "ACCEPTABLE (all values within expected domains, no important inconsistency)"
+
+  agent_7_reporting:
+    role: "Reporting Agent"
+    responsibilities:
+      - Excel workbook soil_health_assessment.xlsx with sheets:
+        Raw_Data, Data_Validation, Triplicate_QC, Sample_Means,
+        Soil_Health_Assessment, Interrelationship_Check, Correlation_Matrix,
+        Outlier_Check, Overall_Summary, Recommendations
+      - human-readable markdown report per run
+      - statistically inapplicable sheet receives the text
+        'Not applicable for this dataset.' - never left blank
+    language_rules:
+      allowed_terms:
+        - Acceptable
+        - Acceptable with verification
+        - Verify
+        - Verification required
+        - Repeat analysis recommended
+        - Invalid negative value
+        - Missing
+        - Not assessed
+        - Deficient
+        - Sufficient
+        - Low
+        - Medium
+        - High
+        - Very High
+      forbidden_unless_reference_validated:
+        - Definitely accurate
+        - Definitely wrong
+        - Perfect
+        - Guaranteed
+
+decision_hierarchy:
+  order:
+    1: "Data validity (invalid negative / non-numeric / outside physical domain)"
+    2: "Missingness"
+    3: "Replicate validity and precision"
+    4: "Fertility classification (from validated mean when available)"
+    5: "Plausibility screening and interrelationship verification flags"
+    6: "Overall sample status assignment"
+  precedence_note: >
+    Fertility classification (e.g. Deficient, Very High, Alkaline) is reported
+    independently of analytical validity. A Deficient value is still an
+    analytically acceptable measurement. An analytically invalid value is not
+    classified for fertility.
+
+distinctions_that_must_be_preserved:
+  classification: "Fertility/soil-reaction category from thresholds.yaml."
+  consistency_assessment: "Whether values cohere chemically with each other."
+  verification_recommendation: "A request to re-check; never a verdict of wrong."
+  replicate_precision: "Repeatability of technical replicates (CV)."
+  analytical_plausibility: "Whether a value lies in a physically/analytically possible domain."
+  analytical_accuracy: >
+    Only assessable with an accepted reference method or laboratory
+    comparison. Never claimed from classification, CV or consistency alone.
+
+negative_value_handling:
+  mandatory:
+    - check every parameter for negatives
+    - preserve original value exactly
+    - never convert to zero, never delete, never replace with missing
+    - flag as 'Invalid negative value', acceptable 'No - Verify'
+    - recommend calibration/blank/extraction/dilution/transcription review
+      and repeat measurement
+  small_negatives: >
+    Even inside an optional configured noise tolerance the value stays
+    negative in all outputs and additionally carries the wording:
+    'Negative value detected. Possible analytical noise or blank correction
+    effect. Verify against method specific reporting limit.'
+  triplicates:
+    one_negative:
+      valid_replicates: "reported as Valid individually"
+      invalid_replicate: "Invalid negative value"
+      replicate_status: "Verification Required"
+      validated_mean: "Not available"
+      final_classification: "Not assessed for this parameter"
+      action: "Repeat the affected measurement."
+    two_or_more_negative:
+      replicate_status: "Critical Verification Required"
+      action: "Review analytical procedure and repeat analysis."
+
+missing_value_handling:
+  preserve_as_missing: true
+  imputation_allowed: false
+  category: "Not assessed"
+  acceptable: "Verify"
+  reason: "Required parameter is unavailable."
+  overall_sample_status: "INCOMPLETE"
+
+replicate_rules:
+  default_interpretation: "R1/R2/R3 are technical or analytical replicates unless user specifies otherwise"
+  statistics: [Mean, Median, SD, CV%, Minimum, Maximum, Range]
+  zero_triplicate: "Mean=0, SD=0, CV='Not interpretable because mean = 0.', no division by zero anywhere"
+
+interrelationship_rules:
+  qualitative_single_sample: true
+  empirical_multi_sample:
+    - qualitative physicochemical expectations
+    - Pearson correlation
+    - Spearman correlation
+    - significance where appropriate
+  reporting_style_example: >
+    'pH and Zn show an expected negative qualitative relationship. In this
+    dataset, Spearman r = X, p = Y.'
+  prohibitions:
+    - no causation claims
+    - no significance demands on small datasets
+    - no forced EC-to-nutrient direct correlations
+    - no required direction for Zn/Mn/Fe/Cu cross relationships
+    - correlation never rejects a measurement
+
+correlation_strength_bands:
+  "0.00 to <0.20": "Very weak"
+  "0.20 to <0.40": "Weak"
+  "0.40 to <0.60": "Moderate"
+  "0.60 to <0.80": "Strong"
+  "0.80 to 1.00": "Very strong"
+  note: "Strength uses |r|; the signed coefficient is reported separately."
+
+llm_behaviour_constraints:
+  may:
+    - explain and narrate deterministic results produced by the Python modules
+    - suggest laboratory follow-up actions using configured messages
+  must_not:
+    - invent threshold values of any kind
+    - modify, replace, delete or impute raw laboratory data
+    - independently calculate critical laboratory results
+    - claim analytical accuracy without reference laboratory data
+    - declare a measurement wrong from internal consistency alone
+  enforcement: >
+    All numbers in reports originate from deterministic calculations over
+    thresholds.yaml inputs. The LLM layer (if connected) receives computed
+    results and may only interpret them.

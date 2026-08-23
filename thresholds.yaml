@@ -1,0 +1,469 @@
+# =============================================================================
+# Soil Health Card Parameter Verification Agent
+# thresholds.yaml - SINGLE SOURCE OF SCIENTIFIC TRUTH
+# =============================================================================
+# RULES FOR THIS FILE
+#
+# 1. All classification thresholds used by the software MUST come from this
+#    file. No threshold may be hard coded anywhere else in the code base and
+#    no agent (human, rule based or LLM based) may invent a threshold value.
+#
+# 2. The deficiency/sufficiency limits for Zn, Fe, Mn, Cu and B are
+#    DEFICIENCY SCREENING THRESHOLDS. They are NOT upper permissible limits.
+#    The system must never label a high micronutrient value "unacceptable"
+#    merely because it exceeds these values. Where no upper permissible or
+#    toxicity limit is supplied, the system reports:
+#        "No upper permissible limit configured."
+#
+# 3. Boundary conventions used by the software (documented so that every
+#    classification is deterministic):
+#      - "Below X"            -> value < X belongs to the lower category.
+#      - "X to Y"             -> the stated category includes both ends unless
+#                                another band claims the boundary first when
+#                                bands are evaluated in listed order.
+#      - "Above Y"            -> value > Y belongs to the higher category.
+#    Bands are evaluated in the order listed below; the FIRST matching band
+#    wins. This removes every overlap/gap ambiguity deterministically.
+#
+# 4. pH note: the supplied table states Normal = 6.5-8.7 and Alkaline =
+#    8.8-9.3 at one-decimal reporting resolution. For continuous coverage the
+#    Alkaline band therefore begins immediately above 8.70 (i.e. any value in
+#    8.71-8.79 is classified Alkaline). This preserves the supplied table for
+#    every one-decimal value while leaving no unclassifiable gap.
+#
+# 5. Corrected inequalities (per project owner instruction):
+#      Available P: 12.4 kg/ha belongs to Medium; 22.4 kg/ha belongs to High;
+#                   Very High applies only above 50 kg/ha.
+#      Available K: 137 kg/ha belongs to Medium; High applies only above
+#                   337 kg/ha.
+#
+# 6. Extraction method / reference framework linkage: each parameter carries
+#    `analytical_method` and `reference_framework` fields. Where the method
+#    was not supplied it is recorded as NOT SPECIFIED and must be completed by
+#    the laboratory before results are published. EC explicitly uses the
+#    supplied 1:2 soil:water method; EC thresholds from other extraction
+#    ratios must NOT be applied to these values.
+#
+# 7. Units: values must be interpreted ONLY in the unit declared here. The
+#    system never silently converts units. Any conversion must record original
+#    unit, converted unit, factor and reason.
+# =============================================================================
+
+metadata:
+  file: thresholds.yaml
+  version: "1.1.0"
+  created: "2026-08-22"
+  status: "Supplied by project owner - subject to laboratory confirmation"
+  scope: >
+    Fertility classification, deficiency screening, replicate precision QC and
+    plausibility screening for the 12 Soil Health Card parameters. These are
+    interpretation and screening aids. They are not universal analytical
+    acceptance limits and do not establish analytical accuracy.
+  changelog:
+    - version: "1.1.0"
+      date: "2026-08-23"
+      change: >
+        Added explicit method_dependent markers and method_dependence_note per
+        parameter, a reserved laboratory_protocols registry so exact extraction
+        protocols can be inserted later without any Python change, and the
+        low_oc_high_n / micronutrient_pair_context relationship-rule
+        configuration blocks. No classification boundary, category rule or
+        existing flag message was changed.
+
+units:
+  pH: "dimensionless"
+  EC: "µS/cm (1:2 soil:water suspension)"
+  OC: "% (percent by weight)"
+  N: "kg/ha"
+  P: "kg/ha"
+  K: "kg/ha"
+  S: "ppm"
+  Zn: "mg/kg (equivalent to ppm)"
+  Fe: "mg/kg (equivalent to ppm)"
+  Mn: "mg/kg (equivalent to ppm)"
+  Cu: "mg/kg (equivalent to ppm)"
+  B: "ppm (equivalent to mg/kg)"
+
+unit_conversion_policy:
+  silent_conversion_allowed: false
+  required_conversion_record:
+    - original_unit
+    - converted_unit
+    - conversion_factor
+    - reason_for_conversion
+
+# ---------------------------------------------------------------------------
+# PARAMETER THRESHOLDS
+# ---------------------------------------------------------------------------
+parameters:
+
+  pH:
+    label: "Soil reaction (pH)"
+    unit: "dimensionless"
+    analytical_method: "NOT SPECIFIED - record method with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, 14.0]
+    zero_policy: "implausible - verify"
+    method_dependent: true
+    method_dependence_note: >
+      Measured pH shifts with suspension ratio and medium (1:1, 1:2, 1:2.5,
+      saturation paste); band edges assume the declared measurement basis.
+      Complete analytical_method before publication.
+    categories:
+      - name: "Acidic"
+        rule: "value < 6.5"
+      - name: "Normal"
+        rule: "6.5 <= value <= 8.7"
+      - name: "Alkaline"
+        rule: "8.7 < value <= 9.3"
+        note: >
+          Supplied as 8.8-9.3 at one-decimal resolution; continuous coverage
+          starts immediately above 8.70.
+      - name: "Alkali, Sodic"
+        rule: "value > 9.3"
+
+  EC:
+    label: "Electrical conductivity"
+    unit: "µS/cm"
+    analytical_method: "1:2 soil:water suspension (supplied)"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - implausible for a soil suspension"
+    method_dependent: true
+    method_dependence_note: >
+      METHOD SPECIFIC. These bands are valid ONLY for 1:2 soil:water
+      suspension values in µS/cm. Saturation-extract (dS/m) thresholds from
+      other extraction ratios must NOT be applied to these values.
+    categories:
+      - name: "Normal"
+        rule: "value < 800 µS/cm"
+      - name: "Critical for salt sensitive crops"
+        rule: "800 <= value < 1600 µS/cm"
+      - name: "Critical for salt tolerant crops"
+        rule: "1600 <= value <= 2500 µS/cm"
+      - name: "Injurious to all crops"
+        rule: "value > 2500 µS/cm"
+    warning: "Do not apply saturation-extract (dS/m) interpretive tables to these 1:2 µS/cm values."
+
+  OC:
+    label: "Organic carbon"
+    unit: "%"
+    analytical_method: "NOT SPECIFIED - commonly Walkley-Black; record method with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, 100.0]
+    zero_policy: "verify - possible but unusual; confirm against method reporting limit"
+    method_dependent: true
+    method_dependence_note: >
+      Walkley-Black (recoverable OC) and loss-on-ignition (total OC) give
+      different absolute values; band edges assume the method basis of the
+      supplied framework. Complete analytical_method before publication.
+    categories:
+      - name: "Low"
+        rule: "value < 0.5 %"
+      - name: "Medium"
+        rule: "0.5 <= value <= 0.75 %"
+      - name: "High"
+        rule: "value > 0.75 %"
+
+  N:
+    label: "Available nitrogen"
+    unit: "kg/ha"
+    analytical_method: "NOT SPECIFIED - commonly alkaline permanganate distillation; record method with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    method_dependent: true
+    method_dependence_note: >
+      'Available' N is an availability index; the band edges depend on the
+      index method (e.g. alkaline permanganate). Complete analytical_method
+      before publication.
+    categories:
+      - name: "Low"
+        rule: "value < 272 kg/ha"
+      - name: "Medium"
+        rule: "272 <= value <= 544 kg/ha"
+      - name: "High"
+        rule: "value > 544 kg/ha"
+
+  P:
+    label: "Available phosphorus"
+    unit: "kg/ha"
+    analytical_method: "NOT SPECIFIED - record method (e.g. Olsen / Bray) with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    method_dependent: true
+    method_dependence_note: >
+      METHOD SPECIFIC. Olsen and Bray extractions yield sharply different
+      absolute amounts; these band edges are valid only for the extraction
+      the supplied framework assumes. Complete analytical_method before
+      publication.
+    categories:
+      - name: "Low"
+        rule: "value < 12.4 kg/ha"
+      - name: "Medium"
+        rule: "12.4 <= value <= 22.4 kg/ha"
+      - name: "High"
+        rule: "22.4 < value <= 50 kg/ha"
+      - name: "Very High"
+        rule: "value > 50 kg/ha"
+    inequality_correction_note: >
+      Corrected per project owner: '>12.4 = Low' and '<50 = Very High' were
+      errors in the originally supplied table and are NOT implemented.
+
+  K:
+    label: "Available potassium"
+    unit: "kg/ha"
+    analytical_method: "NOT SPECIFIED - commonly neutral normal ammonium acetate; record method with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    method_dependent: true
+    method_dependence_note: >
+      Exchangeable K depends on the extracting reagent (commonly neutral 1N
+      ammonium acetate). Complete analytical_method before publication.
+    categories:
+      - name: "Low"
+        rule: "value < 137 kg/ha"
+      - name: "Medium"
+        rule: "137 <= value <= 337 kg/ha"
+      - name: "High"
+        rule: "value > 337 kg/ha"
+    inequality_correction_note: >
+      Corrected per project owner: High applies only above 337 kg/ha;
+      137-337 inclusive is Medium.
+
+  S:
+    label: "Available sulphur"
+    unit: "ppm"
+    analytical_method: "NOT SPECIFIED - record extractant (commonly CaCl2 or Morgan) with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    method_dependent: true
+    method_dependence_note: >
+      Extractant dependent (CaCl2, Morgan and other extractants give
+      different absolutes); the 10 ppm boundary assumes the extractant basis
+      of the supplied framework. Complete analytical_method before publication.
+    categories:
+      - name: "Deficient"
+        rule: "value < 10 ppm"
+      - name: "Sufficient"
+        rule: "value >= 10 ppm"
+    unit_consistency_note: >
+      S is reported in ppm throughout (both examples and configuration).
+      Do not mix kg/ha into this parameter without an explicit recorded
+      conversion.
+
+  Zn:
+    label: "Available zinc"
+    unit: "mg/kg"
+    analytical_method: "NOT SPECIFIED - record extractant (e.g. DTPA) with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    deficiency_threshold: 0.6
+    upper_limit_configured: false
+    method_dependent: true
+    method_dependence_note: >
+      Extractant dependent (e.g. DTPA vs other chelating extractants give
+      different absolutes); the deficiency level assumes the extractant basis
+      of the supplied framework. Complete analytical_method before publication.
+    categories:
+      - name: "Deficient"
+        rule: "value < 0.6 mg/kg"
+      - name: "Sufficient"
+        rule: "value >= 0.6 mg/kg"
+
+  Fe:
+    label: "Available iron"
+    unit: "mg/kg"
+    analytical_method: "NOT SPECIFIED - record extractant (e.g. DTPA) with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    deficiency_threshold: 4.5
+    upper_limit_configured: false
+    method_dependent: true
+    method_dependence_note: >
+      Extractant dependent (e.g. DTPA vs other chelating extractants give
+      different absolutes); the deficiency level assumes the extractant basis
+      of the supplied framework. Complete analytical_method before publication.
+    categories:
+      - name: "Deficient"
+        rule: "value < 4.5 mg/kg"
+      - name: "Sufficient"
+        rule: "value >= 4.5 mg/kg"
+
+  Mn:
+    label: "Available manganese"
+    unit: "mg/kg"
+    analytical_method: "NOT SPECIFIED - record extractant (e.g. DTPA) with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    deficiency_threshold: 3.5
+    upper_limit_configured: false
+    categories:
+      - name: "Deficient"
+        rule: "value < 3.5 mg/kg"
+      - name: "Sufficient"
+        rule: "value >= 3.5 mg/kg"
+
+  Cu:
+    label: "Available copper"
+    unit: "mg/kg"
+    analytical_method: "NOT SPECIFIED - record extractant (e.g. DTPA) with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    deficiency_threshold: 0.2
+    upper_limit_configured: false
+    categories:
+      - name: "Deficient"
+        rule: "value < 0.2 mg/kg"
+      - name: "Sufficient"
+        rule: "value >= 0.2 mg/kg"
+
+  B:
+    label: "Available boron"
+    unit: "ppm"
+    analytical_method: "NOT SPECIFIED - record extractant (commonly hot water) with result"
+    reference_framework: "Supplied Soil Health Card framework"
+    physical_domain: [0.0, null]
+    zero_policy: "verify - confirm against method reporting limit"
+    deficiency_threshold: 0.5
+    upper_limit_configured: false
+    categories:
+      - name: "Deficient"
+        rule: "value < 0.5 ppm"
+      - name: "Sufficient"
+        rule: "value >= 0.5 ppm"
+
+# ---------------------------------------------------------------------------
+# NEGATIVE VALUE RULES (mandatory)
+# ---------------------------------------------------------------------------
+negative_value_rules:
+  preserve_original_value: true
+  convert_to_zero_allowed: false
+  remove_allowed: false
+  replace_with_missing_allowed: false
+  status: "Invalid negative value"
+  acceptable: "No - Verify"
+  reason_template: "Negative {parameter} concentration is outside the expected analytical domain."
+  recommended_action: >
+    Review calibration, blank correction, extraction, dilution and
+    transcription; repeat the measurement.
+  small_negative_message: >
+    Negative value detected. Possible analytical noise or blank correction
+    effect. Verify against method specific reporting limit.
+  replicate_rule_one_negative:
+    validated_mean: "Not available"
+    replicate_status: "Verification Required"
+    recommended_action: "Repeat the affected measurement."
+  replicate_rule_two_or_more_negative:
+    status: "Critical Verification Required"
+    recommended_action: "Review analytical procedure and repeat analysis."
+
+# Optional method-specific analytical noise tolerance.
+# Values are ABSOLUTE, expressed in the parameter's declared unit.
+# A negative value whose magnitude is <= tolerance is STILL REPORTED AS
+# NEGATIVE AND STILL FLAGGED - only the explanatory wording changes.
+# null = tolerance not configured for that parameter (default: strict flagging).
+analytical_noise_tolerance:
+  pH: null
+  EC: null
+  OC: null
+  N: null
+  P: null
+  K: null
+  S: null
+  Zn: null
+  Fe: null
+  Mn: null
+  Cu: null
+  B: null
+  note: >
+    To enable, set e.g. Zn: 0.05 (mg/kg) after confirming the method-specific
+    limit of blank / noise band with the laboratory. Enabled tolerances NEVER
+    hide a negative value; they only add the analytical-noise wording.
+
+# ---------------------------------------------------------------------------
+# ZERO VALUE POLICY (zero is different from negative)
+# ---------------------------------------------------------------------------
+zero_value_rules:
+  auto_invalid: false
+  assessment_basis: "parameter and analytical method (see parameters.*.zero_policy)"
+  triplicate_all_zero_cv: "Not interpretable because mean = 0."
+  mean_negative_cv: "Not interpretable."
+
+# ---------------------------------------------------------------------------
+# TRIPLICATE PRECISION QC THRESHOLDS
+# These are LABORATORY SCREENING thresholds for repeatability review.
+# They are NOT universal ICAR analytical acceptance limits.
+# ---------------------------------------------------------------------------
+triplicate_qc:
+  expected_replicates: 3
+  cv_bands:
+    - name: "Excellent repeatability"
+      rule: "CV% <= 5"
+    - name: "Acceptable repeatability"
+      rule: "5 < CV% <= 10"
+    - name: "Verify"
+      rule: "10 < CV% <= 20"
+    - name: "Repeat analysis"
+      rule: "CV% > 20"
+  cv_definition: "CV% = SD / Mean * 100 using sample standard deviation (n-1)"
+  mean_usage_rule: >
+    The arithmetic mean of valid replicates becomes the primary reported soil
+    value only when ALL replicates contributing to the mean are valid.
+
+# ---------------------------------------------------------------------------
+# PLAUSIBILITY / EXTREME VALUE SCREENING HEURISTICS
+# These generate VERIFICATION FLAGS only. They never invalidate a measurement
+# and never declare a value wrong.
+# ---------------------------------------------------------------------------
+plausibility_screening:
+  micronutrient_verify_multiplier: 2.0
+  explanation: >
+    A micronutrient (Zn, Fe, Mn, Cu) result at or above this multiple of its
+    DEFICIENCY threshold raises a verification recommendation, because the
+    configured thresholds are deficiency screening levels rather than full
+    range references. This multiplier is an internal heuristic, adjustable,
+    and is NOT a scientific upper limit.
+  boundary_proximity_relative_tolerance: 0.02
+  explanation_boundary: >
+    A value within this relative distance of a category boundary is annotated
+    as 'close to threshold' and contributes to 'Acceptable with verification'.
+  missing_upper_limit_message: "No upper permissible limit configured."
+
+# ---------------------------------------------------------------------------
+# INTERRELATIONSHIP RULE FLAGS
+# Verification flags only - never declare a measurement wrong.
+# ---------------------------------------------------------------------------
+interrelationship_flags:
+  high_ph_high_micronutrient:
+    applies_to: [Fe, Mn, Zn, Cu]
+    trigger: "pH Alkaline or Alkali/Sodic AND micronutrient flagged by verify multiplier"
+    message: >
+      Alkaline soil reaction generally reduces availability of this element,
+      yet the measured value is well above its deficiency threshold. Verify
+      the result considering soil type, extraction method and the applicable
+      reference framework. This does not declare the measurement wrong.
+  very_high_p_context:
+    trigger: "P category = Very High"
+    message: >
+      Very high available P should be interpreted together with fertilizer /
+      manure history and soil reaction (acidic soils: Fe/Al bound P;
+      alkaline/calcareous soils: Ca bound P). Verification recommendation
+      only.
+  high_oc_low_n:
+    trigger: "OC = High AND N category = Low"
+    message: >
+      High organic carbon with low available N can occur (immobilization,
+      C:N dynamics); verify against field history. Not classified as an error.
+  high_oc_low_s:
+    trigger: "OC = High AND S category = Deficient"
+    message: >
+      High organic carbon with deficient S is possible; treat as agronomic
+      observation. Not classified as an error.
