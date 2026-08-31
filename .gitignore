@@ -18,6 +18,15 @@ env/
 # Generated reports (reproducible from data/ + configs)
 reports/
 
+# Local verification history (SQLite)
+.soilverify_history.db
+.soilverify_history.db-journal
+.soilverify_history.db-wal
+.soilverify_history.db-shm
+
+# Local soil test dataset (not part of the repository)
+SoilTdata.xlsx
+
 # Local development tooling (opencode)
 .opencode/
 

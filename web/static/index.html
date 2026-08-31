@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SoilVerify.AI - Soil Testing Verification</title>
+  <link rel="stylesheet" href="/static/styles.css?v=20260831-1" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">&#9776;</span>
+      <div>
+        <h1>SoilVerify.AI</h1>
+        <p class="tagline">Soil-testing reading verification &amp; quality control</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span id="backend-badge" class="badge badge-muted">backend &hellip;</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Banner for global API / network errors -->
+    <div id="banner" class="banner" hidden></div>
+
+    <!-- Sample information -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Sample Information</h2>
+        <p class="help">
+          Optional laboratory / sample provenance. Dates must be calendar dates
+          (ISO). These fields travel with the request and are echoed in the
+          result, exports and local history.
+        </p>
+      </div>
+
+      <div class="sample-info-grid">
+        <label class="sfield">
+          <span>Sample ID</span>
+          <input id="sample-id" type="text" value="S01" maxlength="64"
+                 autocomplete="off" />
+        </label>
+        <label class="sfield">
+          <span>Description</span>
+          <input id="meta-description" type="text" maxlength="200" />
+        </label>
+        <label class="sfield">
+          <span>Collection date</span>
+          <input id="meta-collection-date" type="date" />
+        </label>
+        <label class="sfield">
+          <span>Testing date</span>
+          <input id="meta-testing-date" type="date" />
+        </label>
+        <label class="sfield">
+          <span>Laboratory</span>
+          <input id="meta-laboratory" type="text" maxlength="120" />
+        </label>
+        <label class="sfield">
+          <span>Operator</span>
+          <input id="meta-operator" type="text" maxlength="120" />
+        </label>
+        <label class="sfield">
+          <span>Location</span>
+          <input id="meta-location" type="text" maxlength="200" />
+        </label>
+        <label class="sfield">
+          <span>Remarks</span>
+          <input id="meta-remarks" type="text" maxlength="1000" />
+        </label>
+      </div>
+    </section>
+
+    <!-- Import -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Import Readings</h2>
+        <p class="help">
+          Import a CSV or JSON file to pre-fill the form. Imported data is
+          validated with the same rules as manual entry &mdash; unknown
+          parameters, duplicates and non-numeric values are reported, never
+          silently dropped.
+        </p>
+      </div>
+      <div class="import-row">
+        <input id="import-file" type="file" accept=".csv,.json,.txt" />
+        <button type="button" id="import-preview-btn" class="btn btn-secondary">
+          Preview import
+        </button>
+        <button type="button" id="apply-import-btn" class="btn btn-secondary"
+                hidden>Apply to form</button>
+        <button type="button" id="import-info-btn" class="btn btn-secondary btn-link"
+                aria-expanded="false">Formats</button>
+      </div>
+      <div id="import-format-help" class="import-help" hidden>
+        <p><strong>CSV</strong> &mdash; one header row plus one data row. Recognized
+          columns: sample ID, Description, Collection_Date, Testing_Date,
+          Laboratory, Operator, Location, Remarks, and the Soil Health Card
+          parameters (pH, EC, OC, N, P, K, S, Zn, Fe, Mn, Cu, B) with their
+          configured aliases. Blank, NA, null, "-" are treated as missing.</p>
+        <p><strong>JSON</strong> &mdash; either a VerifyRequest-shaped object
+          {"sample_id", "metadata", "readings": [{"parameter", "value",
+          "unit"}]} or a flat map {"pH": 7.2, "N": 350, ...}.</p>
+      </div>
+      <div id="import-preview" hidden>
+        <div id="import-status" class="import-status"></div>
+        <table class="results-table" id="import-table" hidden>
+          <thead>
+            <tr><th>Parameter</th><th>Value</th></tr>
+          </thead>
+          <tbody id="import-table-body"></tbody>
+        </table>
+        <ul id="import-issues" class="import-issues"></ul>
+      </div>
+    </section>
+
+    <!-- Readings -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Soil Test Readings</h2>
+        <p class="help">
+          Enter laboratory readings for the Soil Health Card parameters. Values
+          are interpreted in each parameter's configured default unit (shown in
+          grey). Override a unit only when your laboratory reports in a
+          different declared unit. Verification is bounded by a server-side
+          deadline and can be cancelled at any time.
+        </p>
+      </div>
+
+      <form id="readings-form" novalidate>
+        <div id="params-grid" class="params-grid" aria-busy="true">
+          <div class="panel-loader">Loading parameter definitions&hellip;</div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="verify-btn" class="btn btn-primary">
+            Verify
+          </button>
+          <button type="button" id="cancel-btn" class="btn btn-danger" hidden>
+            Cancel verification
+          </button>
+          <button type="button" id="example-btn" class="btn btn-secondary">
+            Load example
+          </button>
+          <button type="button" id="reset-btn" class="btn btn-secondary btn-danger">
+            Clear / Reset
+          </button>
+          <span id="elapsed" class="elapsed" hidden></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- Verification results -->
+    <section id="results" class="panel results" hidden>
+      <div class="panel-head result-head">
+        <div>
+          <h2>Verification Result</h2>
+          <dl class="meta-line">
+            <div><dt>Sample</dt><dd id="res-sample">&ndash;</dd></div>
+            <div><dt>Verified at</dt><dd id="res-timestamp">&ndash;</dd></div>
+            <div><dt>Source</dt><dd id="res-source">&ndash;</dd></div>
+            <div><dt>Request</dt><dd id="res-request">&ndash;</dd></div>
+            <div><dt>Versions</dt><dd id="res-provenance">&ndash;</dd></div>
+          </dl>
+        </div>
+        <div class="export-actions">
+          <button type="button" id="export-json-btn" class="btn btn-secondary"
+                  title="Download the full JSON response">JSON</button>
+          <button type="button" id="export-csv-btn" class="btn btn-secondary"
+                  title="Download a parameter-wise CSV">CSV</button>
+          <button type="button" id="print-btn" class="btn btn-secondary"
+                  title="Print or save as PDF (browser)">Print / PDF</button>
+        </div>
+      </div>
+
+      <div id="result-status" class="status-banner">
+        <div class="status-icon" aria-hidden="true"></div>
+        <div>
+          <h3 id="status-verdict">&ndash;</h3>
+          <p id="status-code" class="status-code"></p>
+          <p id="status-summary"></p>
+        </div>
+      </div>
+
+      <div id="res-metadata" class="result-block" hidden>
+        <h4>Sample information</h4>
+        <dl id="res-metadata-list" class="meta-grid"></dl>
+      </div>
+
+      <div id="res-actions" class="result-block" hidden>
+        <h4>Recommended actions</h4>
+        <ul id="res-actions-list"></ul>
+      </div>
+
+      <div id="res-flags" class="result-block" hidden>
+        <h4>Verification flags</h4>
+        <ul id="res-flags-list"></ul>
+      </div>
+
+      <div class="result-block">
+        <h4>Parameter-wise results</h4>
+        <div class="table-wrap">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>Parameter</th>
+                <th>Reading</th>
+                <th>Category / Reference</th>
+                <th>Verdict</th>
+                <th>Assessment</th>
+              </tr>
+            </thead>
+            <tbody id="results-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="res-scores" class="result-block" hidden>
+        <h4>Confidence score</h4>
+        <div id="res-scores-body"></div>
+      </div>
+
+      <div class="result-block">
+        <h4>Limitations</h4>
+        <ul id="res-limitations" class="limitations"></ul>
+      </div>
+    </section>
+
+    <!-- Local history -->
+    <section id="history-panel" class="panel">
+      <div class="panel-head history-head">
+        <div>
+          <h2>Local History</h2>
+          <p class="help">
+            Every verification attempt is stored in a local SQLite database and
+            survives server restarts. Re-open, export or delete old records.
+          </p>
+        </div>
+        <button type="button" id="history-refresh-btn" class="btn btn-secondary">
+          Refresh
+        </button>
+      </div>
+      <p id="history-empty" class="help">No saved verifications yet.</p>
+      <div class="table-wrap">
+        <table class="results-table" id="history-table" hidden>
+          <thead>
+            <tr>
+              <th>#</th><th>Sample</th><th>Saved at</th><th>Status</th>
+              <th>Verdict</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    SoilVerify.AI &middot; deterministic verification aid &middot; not a
+    diagnostic or regulatory instrument
+  </footer>
+
+  <div id="loader" class="loader-overlay" hidden>
+    <div class="loader-box">
+      <span class="spinner" aria-hidden="true"></span>
+      <p id="loader-text">Verifying readings&hellip;</p>
+      <p id="loader-elapsed" class="loader-elapsed" hidden></p>
+      <button type="button" id="loader-cancel-btn" class="btn btn-danger">
+        Cancel verification
+      </button>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=20260831-2"></script>
+</body>
+</html>
