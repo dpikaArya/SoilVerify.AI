@@ -259,3 +259,25 @@ class ParametersResponse(BaseModel):
 class ExampleResponse(BaseModel):
     sample_id: str
     readings: list[Reading]
+
+class SampleMetadataExtended(BaseModel):
+    sample_id: Optional[str] = None
+    field_or_location_identifier: Optional[str] = None
+    sampling_date: Optional[str] = None
+    sampling_depth: Optional[str] = None
+    soil_type_or_texture: Optional[str] = None
+    landscape_or_topographic_context: Optional[str] = None
+    previous_crop: Optional[str] = None
+    crop_rotation: Optional[str] = None
+    intended_crop: Optional[str] = None
+    irrigation_source: Optional[str] = None
+    irrigation_status: Optional[str] = None
+    recent_fertilizer_or_manure_application: Optional[str] = None
+    lime_or_soil_amendment_history: Optional[str] = None
+    sampling_protocol: Optional[str] = None
+    sample_preparation_method: Optional[str] = None
+    laboratory_or_device_identifier: Optional[str] = None
+    instrument_model: Optional[str] = None
+    analytical_method: Optional[str] = None
+    calibration_status: Optional[str] = None
+    replicate_information: Optional[Dict[str, Any]] = None

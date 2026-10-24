@@ -337,6 +337,7 @@ from there). From the History list, each record can be exported as JSON, CSV
 or print-ready HTML. Every export is generated from the stored engine
 response — never recomputed.
 
+<<<<<<< Updated upstream
 | HTTP | `status` | Meaning |
 |---|---|---|
 | `504` | `TIMEOUT` | Exceeded `SOILVERIFY_VERIFY_TIMEOUT_SECONDS`; no result produced |
@@ -681,3 +682,6 @@ configuration-driven behaviour, plus v2.0.0 method identity, unit
 normalization, relationship-engine, scoring and final-decision tests, and the
 web/API hardening suite (imports, history, exports, deadlines,
 timeout/cancel/error outcomes).
+=======
+## WebUI API reference
+>>>>>>> Stashed changes
