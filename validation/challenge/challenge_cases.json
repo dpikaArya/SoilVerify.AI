@@ -1,0 +1,172 @@
+[
+  {
+    "case_id": "V001",
+    "type": "valid_complete",
+    "description": "All params present numeric",
+    "input": {
+      "sample_id": "T1",
+      "pH": 7.0
+    },
+    "expected": {
+      "validation": "pass"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "config.yaml/defaults",
+    "synthetic": true
+  },
+  {
+    "case_id": "I001",
+    "type": "missing_metadata",
+    "description": "No method/unit metadata",
+    "input": {
+      "sample_id": "T2",
+      "N": 100
+    },
+    "expected": {
+      "outcome": "insufficient_information_or_assumption_noted"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "synthetic": true
+  },
+  {
+    "case_id": "U001",
+    "type": "unit_incompatibility",
+    "description": "N reported in mg/kg vs expected kg/ha context",
+    "input": {
+      "sample_id": "T3",
+      "N": 100,
+      "N_unit": "mg/kg"
+    },
+    "expected": {
+      "validation": "flag_unit_mismatch_or_hard_error"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "synthetic": true
+  },
+  {
+    "case_id": "U002",
+    "type": "ambiguous_ec_unit",
+    "description": "EC in mS/cm ambiguous",
+    "input": {
+      "sample_id": "T4",
+      "EC": 1.0,
+      "EC_unit": "mS/cm"
+    },
+    "expected": {
+      "validation": "hard_error_or_flag_ambiguous_ec_unit"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "README/method_rules",
+    "synthetic": true
+  },
+  {
+    "case_id": "B001",
+    "type": "boundary",
+    "description": "pH boundary 6.5",
+    "input": {
+      "sample_id": "T5",
+      "pH": 6.5
+    },
+    "expected": {
+      "classification": "deterministic_by_config"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "thresholds.yaml",
+    "synthetic": true
+  },
+  {
+    "case_id": "R001",
+    "type": "replicate_variability_high",
+    "description": "Synthetic high CV replicate set",
+    "input": {
+      "sample_id": "Gx",
+      "replicates": [
+        {
+          "pH": 6.0
+        },
+        {
+          "pH": 7.0
+        },
+        {
+          "pH": 6.5
+        }
+      ]
+    },
+    "expected": {
+      "replicate_qc": "evaluate_variability_no_assumed_pass_fail_if_no_limits"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "synthetic": true
+  },
+  {
+    "case_id": "F001",
+    "type": "relationship_flag",
+    "description": "pH high affecting micronutrient availability pattern",
+    "input": {
+      "sample_id": "T6",
+      "pH": 8.8,
+      "Zn": 0.5
+    },
+    "expected": {
+      "relationship": "may_emit_soft_flag"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "thresholds.yaml/relationship_rules",
+    "synthetic": true
+  },
+  {
+    "case_id": "F002",
+    "type": "no_flag",
+    "description": "Balanced values unlikely to trigger strong flags",
+    "input": {
+      "sample_id": "T7",
+      "pH": 6.8,
+      "OC": 0.8,
+      "N": 280
+    },
+    "expected": {
+      "relationship": "likely_no_strong_flag"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "thresholds.yaml/relationship_rules",
+    "synthetic": true
+  },
+  {
+    "case_id": "M001",
+    "type": "insufficient_information",
+    "description": "No params",
+    "input": {
+      "sample_id": "T8"
+    },
+    "expected": {
+      "outcome": "insufficient_information"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "synthetic": true
+  },
+  {
+    "case_id": "D001",
+    "type": "duplicate_identifier",
+    "description": "Duplicate sample codes",
+    "input": {
+      "rows": [
+        {
+          "sample_code": "X1"
+        },
+        {
+          "sample_code": "X1"
+        }
+      ]
+    },
+    "expected": {
+      "validation": "flag_duplicate"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "synthetic": true
+  }
+]

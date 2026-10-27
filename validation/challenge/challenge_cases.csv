@@ -1,0 +1,11 @@
+case_id,type,description,expected,adjudication_status,source,synthetic
+V001,valid_complete,All params present numeric,{'validation': 'pass'},adjudicated_by_config,config.yaml/defaults,True
+I001,missing_metadata,No method/unit metadata,{'outcome': 'insufficient_information_or_assumption_noted'},adjudicated_by_requirement,task_requirements,True
+U001,unit_incompatibility,N reported in mg/kg vs expected kg/ha context,{'validation': 'flag_unit_mismatch_or_hard_error'},adjudicated_by_requirement,task_requirements,True
+U002,ambiguous_ec_unit,EC in mS/cm ambiguous,{'validation': 'hard_error_or_flag_ambiguous_ec_unit'},adjudicated_by_requirement,README/method_rules,True
+B001,boundary,pH boundary 6.5,{'classification': 'deterministic_by_config'},adjudicated_by_config,thresholds.yaml,True
+R001,replicate_variability_high,Synthetic high CV replicate set,{'replicate_qc': 'evaluate_variability_no_assumed_pass_fail_if_no_limits'},adjudicated_by_requirement,task_requirements,True
+F001,relationship_flag,pH high affecting micronutrient availability pattern,{'relationship': 'may_emit_soft_flag'},adjudicated_by_config,thresholds.yaml/relationship_rules,True
+F002,no_flag,Balanced values unlikely to trigger strong flags,{'relationship': 'likely_no_strong_flag'},adjudicated_by_config,thresholds.yaml/relationship_rules,True
+M001,insufficient_information,No params,{'outcome': 'insufficient_information'},adjudicated_by_requirement,task_requirements,True
+D001,duplicate_identifier,Duplicate sample codes,{'validation': 'flag_duplicate'},adjudicated_by_requirement,task_requirements,True

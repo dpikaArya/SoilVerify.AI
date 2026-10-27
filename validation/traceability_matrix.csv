@@ -1,0 +1,7 @@
+requirement,artifact,test/check,status,notes
+Create dataset with exact 15 records,validation/datasets/five_soil_samples_triplicate.csv,present+count,done,preserved ids with \ and /
+Dataset metadata/provenance,dataset_metadata_provenance.md,present,done,limitations stated
+Group-param descriptive stats (60),validation/reports/group_parameter_descriptive_stats.*,generated,done,raw values preserved
+Challenge suite with expected outcomes,validation/challenge/challenge_cases.*,created,done,adjudicated status/source recorded
+Reproducible evaluation script,validation/run_validation3.py,created,done,reports existence/counts
+Traceability matrix,validation/traceability_matrix.csv,created,done,this file
