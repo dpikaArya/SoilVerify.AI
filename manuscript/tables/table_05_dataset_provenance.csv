@@ -1,0 +1,7 @@
+﻿dataset,records,provenance,metadata,eligible_use,limitation
+validation/datasets/five_soil_samples_triplicate.csv,15,Created for this evaluation; not a laboratory reference,No method/instrument/calibration/sampling/depth; triplicate nature unspecified,"Demonstration of ingest, replicate stats, config-driven outputs",Identifiers with backslashes and slashes preserved.
+data/synthetic_test_data.csv,12,Explicitly labelled 'Synthetic Test Data - not real soil measurements',No method/instrument/calibration/sampling/date/lab,Software behavior only,S06 K missing; S05 B negative; S07 Zn zero.
+data/synthetic_test_data_triplicate.csv,36,Explicitly labelled synthetic,No method/instrument/calibration/sampling/date/lab,Software behavior only,"Engineered negative, zero and high-CV examples."
+data/example_S01.csv,1,No synthetic flag in file; values duplicate synthetic S01,No unit/method/extraction/instrument lineage,Interface demonstration only,Not suitable for performance claims.
+validation/challenge/challenge_cases.json/.csv,10,Synthetic cases with config/requirement adjudication,No independent expert or laboratory adjudication,Operational expectation check,"Expected outcomes, not ground truth."
+Paired laboratory-automated dataset,0,Not found in repository or current git history,None,Not eligible,Table 7 and Figure 5 reported as N/A.

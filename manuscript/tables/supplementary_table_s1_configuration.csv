@@ -1,0 +1,13 @@
+﻿parameter,configured_unit,configured_categories,method_or_form_dependency,reference_status,dataset_supplied_unit,interpretation_caveat
+pH,dimensionless,Acidic <6.5; Neutral 6.5-8.7; Alkaline >8.7,Suspension ratio and medium,supplied_by_project_owner,dimensionless,Values >9.3 require sodicity review.
+EC,uS/cm (1:2 soil:water),Normal <800; Critical salt-sensitive 800-<1600; Critical salt-tolerant 1600-2500; Injurious >2500,1:2 soil:water method and unit,supplied_by_project_owner,dS/m,Configured bands assume uS/cm; validation file supplies dS/m. Unresolved unit conflict.
+OC,%,Low <0.5; Medium 0.5-0.75; High >0.75,Walkley-Black vs loss-on-ignition basis,supplied_by_project_owner,%,Method basis required before publication.
+N,kg/ha,Available N: Low <272; Medium 272-544; High >544,Available vs Total N identity,available supplied; total requires_reference_specification,kg/ha,Kjeldahl-labelled Available N is a hard method identity conflict.
+P,kg/ha,Low <12.4; Medium 12.4-22.4; High 22.4-50; Very High >50,Olsen vs Bray extraction basis,supplied_by_project_owner,kg/ha,Boundary inequalities corrected in thresholds.yaml v2.0.0.
+K,kg/ha,Low <137; Medium 137-337; High >337,Exchangeant and reporting basis,supplied_by_project_owner,kg/ha,137 and 337 are inclusive in Medium.
+S,ppm,Deficient <10; Sufficient >=10,Extractant basis,supplied_by_project_owner,mg/kg,Treated as numerically equivalent to ppm; method still required.
+Zn,mg/kg,Deficient <0.6; Sufficient >=0.6,Extraction method,deficiency screening only,mg/kg,No upper permissible limit configured.
+Fe,mg/kg,Deficient <4.5; Sufficient >=4.5,Extraction method,deficiency screening only,mg/kg,No upper permissible limit configured.
+Mn,mg/kg,Deficient <3.5; Sufficient >=3.5,Extraction method,deficiency screening only,mg/kg,No upper permissible limit configured.
+Cu,mg/kg,Deficient <0.2; Sufficient >=0.2,Extraction method,deficiency screening only,mg/kg,No upper permissible limit configured.
+B,ppm,Deficient <0.5; Sufficient >=0.5,Hot-water extraction basis,deficiency screening only,mg/kg,No upper permissible limit configured.

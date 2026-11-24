@@ -1,0 +1,10 @@
+﻿category,result,detail,evidence_or_limitation
+Full pytest suite,"140 passed, 4 warnings in 70.16s",Command: python -m pytest tests -q,Current repository state; independent run.
+Warnings,4,Starlette httpx deprecation; datetime.utcnow deprecation; SciPy NearConstantInputWarning,"Warnings are compatibility/notification issues, not scientific validation."
+Classification boundaries,Covered,"pH, EC, OC, N, P, K, deficiency bands, corrected P/K inequalities",tests/test_system.py
+Negative and zero handling,Covered,Negative values preserved; zero policy; one/two-negative replicate behavior,tests/test_system.py
+Replicate statistics,Partial coverage,Sample SD and high-CV example tested,"Exact CV edges at 5, 10 and 20 not tested."
+Method and unit policy,Covered,"Blank unit, mS/cm, N mg/kg, EC uS/uS conversion, Zn ppm, S ppm/mg/kg",Other unit paths not fully tested.
+Relationship and final decision,Covered,"Soft flags, no 'wrong' wording, method identity, decision hierarchy",tests/test_system.py
+Reporting,Covered,Sheet list and two placeholders,Reference workbook and all placeholder paths not fully asserted.
+Evaluation helper,Covered as stub,tests/test_evaluation_audit.py checks keys and CLI return,evaluation/pipeline.py does not consume arguments.

@@ -1,0 +1,13 @@
+﻿parameter,unit,laboratory_n,automated_n,paired_n,laboratory_mean,automated_mean,mean_absolute_difference,relative_difference_percent,pearson_r,bland_altman_limits,eligibility_status
+pH,dimensionless,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+EC,uS/cm (1:2 soil:water),0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+OC,%,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+N,kg/ha,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+P,kg/ha,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+K,kg/ha,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+S,ppm,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+Zn,mg/kg,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+Fe,mg/kg,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+Mn,mg/kg,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+Cu,mg/kg,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements
+B,ppm,0,0,0,N/A,N/A,N/A,N/A,N/A,N/A,Not eligible: no paired reference measurements

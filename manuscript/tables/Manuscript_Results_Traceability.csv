@@ -1,0 +1,17 @@
+﻿output,description,source,derivation,limitation
+Table 1,Configured interpretation basis,thresholds.yaml:110-380,Direct configuration extraction,Descriptive only; not scientifically validated
+Table 2,Component inventory,agents/*.py; analysis/*.py,Source inspection,"Implementation evidence, not performance evidence"
+Table 3,Claim evidence status,docs/claim_to_evidence_matrix.csv:1-6,Direct extraction,Unsupported claims remain not evaluated
+Table 4,Software test summary,python -m pytest tests -q,Independent command run,Software tests only
+Table 5,Dataset provenance,validation_results.md; validation/datasets/*,Source and artifact inspection,Synthetic/demonstration data only
+Table 6,Replicate QC counts,soilverify_evidence/five_group_pipeline_result.json,Independent pipeline execution,Configured screening bands; no analytical acceptance limits
+Table 7,Paired lab-automated comparison,Repository and git history search,No paired dataset found,N/A
+Table 8,Challenge execution outcomes,soilverify_evidence/challenge_execution.json,Independent pipeline execution,"Synthetic expectation check, not accuracy"
+Table 9,Scientific rule evidence,validation/Scientific_Rule_Evidence_and_Expert_Review.csv:2-6,Direct extraction,All listed rules require expert review
+Table 10,Results traceability,manuscript/tables/*; manuscript/figures/*,Generated from this evidence set,Reproducibility aid
+Figure 1,Pipeline architecture,analysis/pipeline.py:22-68,Source inspection, Conceptual map
+Figure 2,Decision hierarchy,docs/scientific_logic.md:14-26; verification_agent.py,Source inspection,Conceptual map
+Figure 3,CV band distribution,soilverify_evidence/five_group_pipeline_result.json,Independent pipeline execution,n=60 group-parameter combinations
+Figure 4,Configured scores,soilverify_evidence/five_group_pipeline_result.json,Independent pipeline execution,Scores require laboratory validation
+Figure 5,Paired comparison N/A,No paired dataset,Repository/git search,N/A
+Figure 6,Evidence tiers,docs/claim_to_evidence_matrix.csv; challenge execution,Combined evidence,Descriptive

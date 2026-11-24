@@ -1,0 +1,26 @@
+{
+  "analytical_quality_score": 0.0,
+  "range_classification_score": 91.7,
+  "relationship_consistency_score": 100.0,
+  "overall_confidence_score": 40.0,
+  "components": {
+    "n_parameters_assessed": 60,
+    "n_classified": 55,
+    "n_requires_reference_specification": 5,
+    "hard_method_or_unit_error_present": true,
+    "method_identity_conflict_present": true,
+    "penalties_applied": {
+      "cell_level": 0.0,
+      "method_level": 200.0,
+      "replicate_level": 85.0,
+      "relationship_flags": 0.0
+    },
+    "weights_used": {
+      "analytical_quality": 0.4,
+      "range_classification": 0.2,
+      "relationship_consistency": 0.2,
+      "replicate_quality": 0.2
+    }
+  },
+  "status_note": "Scores use configurable laboratory validation parameters from thresholds.yaml; they require laboratory validation before external use."
+}

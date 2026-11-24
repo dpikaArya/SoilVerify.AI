@@ -1,0 +1,11 @@
+﻿check,status,evidence,note
+Software test suite,PASS,"140 passed, 4 warnings",Command recorded during manuscript preparation.
+Replicate summary recomputation,PASS,"60 rows, n=3 for every row",Independent recomputation from source CSV.
+Stored replicate summary artifact,FAIL,JSON n_valid=0; CSV header only,Existing validation artifact inconsistent with validation_results.md.
+Two-run serialization reproducibility,PASS,identical_serialized_results=true,Group-mapped pipeline executed twice.
+Challenge execution,PARTIAL,9/10 expectations met,Synthetic expectation check; M001 not met.
+Paired lab-automated dataset,N/A,Not found,No accuracy or agreement estimate possible.
+Reference validation code path,NOT EXECUTED,Optional CLI reference workbook,No paired reference workbook supplied.
+Scientific rule expert review,NOT DONE,All five rules require expert review,No independent rule validation claimed.
+Configuration version,AVAILABLE,thresholds.yaml version 2.0.0,Status: subject to laboratory confirmation.
+Agent specification runtime use,NOT USED,agent.yaml loaded by helper only,Runtime entry point uses config.yaml and thresholds.yaml.

@@ -1,0 +1,25 @@
+{
+  "runs_compared": 2,
+  "identical_serialized_results": true,
+  "compared_result_keys": [
+    "cells",
+    "classifications",
+    "findings",
+    "input_file",
+    "issues",
+    "method_validation",
+    "missing_param_columns",
+    "original_df",
+    "raw_df",
+    "records",
+    "renames",
+    "replicate_qc",
+    "reported_forms",
+    "run_label",
+    "scores",
+    "statistics",
+    "structure",
+    "unit_report",
+    "verification"
+  ]
+}

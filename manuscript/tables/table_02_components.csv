@@ -1,0 +1,12 @@
+﻿component,role,inputs,outputs,evidence_artifact,implementation_status
+DataValidationAgent,"Ingest, canonicalize columns, validate cells and structure","Raw CSV/XLSX, config, thresholds","cells, renames, structure, unit_report, issues",agents/data_validation_agent.py,Implemented
+MethodValidationAgent,Resolve method and unit lineage,"Validated cells, method dictionary","method findings, normalization records",agents/method_validation_agent.py,Implemented
+ReplicateQualityAgent,Compute replicate statistics and CV bands,"Canonical DataFrame, cells","per_sample_param, validated means",agents/replicate_quality_agent.py,Implemented
+RangeClassificationAgent,Apply configured category bands,"Numeric value, parameter, N form","category, reference status, boundary notes",agents/range_classification_agent.py,Implemented
+ChemicalRelationshipAgent,Apply soft pairwise interpretation rules,Per-sample classifications,"verification_flag, interpretation_flag, plausible, context_note",agents/chemical_relationship_agent.py,Implemented
+StatisticalAnalysisAgent,"Compute correlations, outliers and PCA where applicable",Validated independent means,statistics dictionary,agents/statistical_analysis_agent.py,Implemented
+VerificationAgent,Assemble decisions and recommended actions,All prior findings,"sample decisions, status, actions, negative register",agents/verification_agent.py,Implemented
+ReportingAgent,"Write Excel, Markdown and optional reference workbook","Result bundle, output directory","13-sheet workbook, Markdown report",agents/reporting_agent.py,Implemented
+analysis/pipeline.py,Orchestrate agents and compute scores,"Raw DataFrame, config, thresholds",Result bundle,analysis/pipeline.py,Implemented
+analysis/scoring.py,Calculate four configurable scores,Findings and thresholds.scoring_config,Four scores and component diagnostics,analysis/scoring.py,Implemented
+evaluation/pipeline.py,Evaluation CLI helper,Config/data/labels arguments,Static summary dictionary,evaluation/pipeline.py,Stub; arguments unused

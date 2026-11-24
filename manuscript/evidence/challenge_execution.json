@@ -1,0 +1,749 @@
+[
+  {
+    "case_id": "V001",
+    "expected": {
+      "validation": "pass"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "config.yaml/defaults",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "pH": "VALID"
+      },
+      "classifications": {
+        "pH": {
+          "category": "Neutral",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "pH": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 7.0,
+            "median": 7.0,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 7.0,
+            "max": 7.0,
+            "range": 0.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "T1",
+          "parameter": "pH",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'potentiometric' for pH. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [],
+      "overall_status": "ACCEPTABLE",
+      "final_decision": "Valid and chemically consistent",
+      "recommended_actions": []
+    },
+    "error": null
+  },
+  {
+    "case_id": "I001",
+    "expected": {
+      "outcome": "insufficient_information_or_assumption_noted"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "N": "VALID"
+      },
+      "classifications": {
+        "N": {
+          "category": "Not assessed - requires reference specification",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "N": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 100.0,
+            "median": 100.0,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 100.0,
+            "max": 100.0,
+            "range": 0.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "T2",
+          "parameter": "N",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'Kjeldahl assembly' for N. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T2",
+          "parameter": "N",
+          "severity": "hard",
+          "code": "method_identity_conflict",
+          "message": "Reported parameter = Available N; Analytical method = Kjeldahl. Kjeldahl generally determines TOTAL nitrogen. Do not classify this result with Available N fertility bands while the conflict stands.",
+          "action": "Verify whether the laboratory intended Total N or Available N.",
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [],
+      "overall_status": "VERIFICATION REQUIRED",
+      "final_decision": "Analytical method or unit inconsistency",
+      "recommended_actions": [
+        "N: Verify whether the laboratory intended Total N or Available N."
+      ]
+    },
+    "error": null
+  },
+  {
+    "case_id": "U001",
+    "expected": {
+      "validation": "flag_unit_mismatch_or_hard_error"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "N": "VALID"
+      },
+      "classifications": {
+        "N": {
+          "category": "Not assessed - requires reference specification",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "N": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 100.0,
+            "median": 100.0,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 100.0,
+            "max": 100.0,
+            "range": 0.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "T3",
+          "parameter": "N",
+          "severity": "hard",
+          "code": "unit_mismatch",
+          "message": "N reported in mg/kg while the framework expects kg/ha. Converting kg/ha to mg/kg requires assumptions about soil depth, bulk density and reporting basis. The framework never silently converts kg/ha to mg/kg; classification uses the value in its declared unit.\n",
+          "action": "Confirm the reporting unit against the method dictionary.",
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T3",
+          "parameter": "N",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'Kjeldahl assembly' for N. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T3",
+          "parameter": "N",
+          "severity": "hard",
+          "code": "method_identity_conflict",
+          "message": "Reported parameter = Available N; Analytical method = Kjeldahl. Kjeldahl generally determines TOTAL nitrogen. Do not classify this result with Available N fertility bands while the conflict stands.",
+          "action": "Verify whether the laboratory intended Total N or Available N.",
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [],
+      "overall_status": "VERIFICATION REQUIRED",
+      "final_decision": "Analytical method or unit inconsistency",
+      "recommended_actions": [
+        "N: Confirm the reporting unit against the method dictionary.; Verify whether the laboratory intended Total N or Available N."
+      ]
+    },
+    "error": null
+  },
+  {
+    "case_id": "U002",
+    "expected": {
+      "validation": "hard_error_or_flag_ambiguous_ec_unit"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "README/method_rules",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "EC": "VALID"
+      },
+      "classifications": {
+        "EC": {
+          "category": "Normal",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "EC": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 1.0,
+            "median": 1.0,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 1.0,
+            "max": 1.0,
+            "range": 0.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "T4",
+          "parameter": "EC",
+          "severity": "hard",
+          "code": "ambiguous_ec_unit",
+          "message": "Ambiguous EC reporting unit 'mS/cm'; resolve with the laboratory before interpretation.",
+          "action": "Resolve the EC reporting unit (\u00b5S/cm vs dS/m) with the laboratory.",
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T4",
+          "parameter": "EC",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'conductometric' for EC. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [],
+      "overall_status": "VERIFICATION REQUIRED",
+      "final_decision": "Analytical method or unit inconsistency",
+      "recommended_actions": [
+        "EC: Resolve the EC reporting unit (\u00b5S/cm vs dS/m) with the laboratory."
+      ]
+    },
+    "error": null
+  },
+  {
+    "case_id": "B001",
+    "expected": {
+      "classification": "deterministic_by_config"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "thresholds.yaml",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "pH": "VALID"
+      },
+      "classifications": {
+        "pH": {
+          "category": "Neutral",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "pH": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 6.5,
+            "median": 6.5,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 6.5,
+            "max": 6.5,
+            "range": 0.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "T5",
+          "parameter": "pH",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'potentiometric' for pH. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [],
+      "overall_status": "ACCEPTABLE",
+      "final_decision": "Valid and chemically consistent",
+      "recommended_actions": []
+    },
+    "error": null
+  },
+  {
+    "case_id": "R001",
+    "expected": {
+      "replicate_qc": "evaluate_variability_no_assumed_pass_fail_if_no_limits"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "observed": {
+      "structure": {
+        "has_replicate_column": true,
+        "n_rows": 3,
+        "replicate_counts": {
+          "Gx": 3
+        },
+        "confirmed": true,
+        "note": "Each sample has 3 rows; treated as 3-replicate measurements. Expected replicates per thresholds.triplicate_qc.expected_replicates = 3.",
+        "type": "single_sample_with_replicates"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "pH": "VALID"
+      },
+      "classifications": {
+        "pH": {
+          "category": "Neutral",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "pH": {
+          "cv_band": "Acceptable repeatability",
+          "replicate_status": "Acceptable repeatability",
+          "stats": {
+            "n_provided": 3,
+            "n_valid": 3,
+            "mean": 6.5,
+            "median": 6.5,
+            "sd": 0.5,
+            "cv_pct": 7.6923076923076925,
+            "cv_note": null,
+            "min": 6.0,
+            "max": 7.0,
+            "range": 1.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "Gx",
+          "parameter": "pH",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'potentiometric' for pH. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [],
+      "overall_status": "ACCEPTABLE",
+      "final_decision": "Valid and chemically consistent",
+      "recommended_actions": []
+    },
+    "error": null
+  },
+  {
+    "case_id": "F001",
+    "expected": {
+      "relationship": "may_emit_soft_flag"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "thresholds.yaml/relationship_rules",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "pH": "VALID",
+        "Zn": "VALID"
+      },
+      "classifications": {
+        "pH": {
+          "category": "Alkaline",
+          "close_to_threshold": true
+        },
+        "Zn": {
+          "category": "Deficient",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "pH": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 8.8,
+            "median": 8.8,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 8.8,
+            "max": 8.8,
+            "range": 0.0
+          }
+        },
+        "Zn": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 0.5,
+            "median": 0.5,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 0.5,
+            "max": 0.5,
+            "range": 0.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "T6",
+          "parameter": "Zn",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'DTPA extraction' for Zn. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T6",
+          "parameter": "pH",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'potentiometric' for pH. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [
+        {
+          "rule": "high_ph_low_zn",
+          "result": "interpretation_flag"
+        },
+        {
+          "rule": "pH vs Zn",
+          "result": "plausible"
+        },
+        {
+          "rule": "pH - Zn [strong]",
+          "result": "context_note"
+        }
+      ],
+      "overall_status": "ACCEPTABLE WITH VERIFICATION",
+      "final_decision": "Valid but chemically unusual",
+      "recommended_actions": []
+    },
+    "error": null
+  },
+  {
+    "case_id": "F002",
+    "expected": {
+      "relationship": "likely_no_strong_flag"
+    },
+    "adjudication_status": "adjudicated_by_config",
+    "source": "thresholds.yaml/relationship_rules",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {
+        "pH": "VALID",
+        "OC": "VALID",
+        "N": "VALID"
+      },
+      "classifications": {
+        "pH": {
+          "category": "Neutral",
+          "close_to_threshold": false
+        },
+        "OC": {
+          "category": "High",
+          "close_to_threshold": false
+        },
+        "N": {
+          "category": "Not assessed - requires reference specification",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "pH": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 6.8,
+            "median": 6.8,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 6.8,
+            "max": 6.8,
+            "range": 0.0
+          }
+        },
+        "OC": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 0.8,
+            "median": 0.8,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 0.8,
+            "max": 0.8,
+            "range": 0.0
+          }
+        },
+        "N": {
+          "cv_band": null,
+          "replicate_status": "Single measurement",
+          "stats": {
+            "n_provided": 1,
+            "n_valid": 1,
+            "mean": 280.0,
+            "median": 280.0,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "SD/CV require at least 2 valid replicates.",
+            "min": 280.0,
+            "max": 280.0,
+            "range": 0.0
+          }
+        }
+      },
+      "method_findings": [
+        {
+          "sample_id": "T7",
+          "parameter": "N",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'Kjeldahl assembly' for N. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T7",
+          "parameter": "N",
+          "severity": "hard",
+          "code": "method_identity_conflict",
+          "message": "Reported parameter = Available N; Analytical method = Kjeldahl. Kjeldahl generally determines TOTAL nitrogen. Do not classify this result with Available N fertility bands while the conflict stands.",
+          "action": "Verify whether the laboratory intended Total N or Available N.",
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T7",
+          "parameter": "OC",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'Walkley and Black' for OC. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        },
+        {
+          "sample_id": "T7",
+          "parameter": "pH",
+          "severity": "soft",
+          "code": "method_assumed",
+          "message": "No analytical method supplied; framework assumes the dictionary default 'potentiometric' for pH. This assumption is informational, not evidence.",
+          "action": null,
+          "hierarchy_level": 1
+        }
+      ],
+      "relationship_findings": [
+        {
+          "rule": "OC vs N",
+          "result": "context_note"
+        },
+        {
+          "rule": "OC - N [strong]",
+          "result": "context_note"
+        }
+      ],
+      "overall_status": "VERIFICATION REQUIRED",
+      "final_decision": "Analytical method or unit inconsistency",
+      "recommended_actions": [
+        "N: Verify whether the laboratory intended Total N or Available N."
+      ]
+    },
+    "error": null
+  },
+  {
+    "case_id": "M001",
+    "expected": {
+      "outcome": "insufficient_information"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 1,
+        "replicate_counts": {},
+        "confirmed": true,
+        "note": null,
+        "type": "single_sample_single_measurement"
+      },
+      "issues": [],
+      "cell_statuses": {},
+      "classifications": {},
+      "replicate": {},
+      "method_findings": [],
+      "relationship_findings": [],
+      "overall_status": "ACCEPTABLE",
+      "final_decision": null,
+      "recommended_actions": []
+    },
+    "error": null
+  },
+  {
+    "case_id": "D001",
+    "expected": {
+      "validation": "flag_duplicate"
+    },
+    "adjudication_status": "adjudicated_by_requirement",
+    "source": "task_requirements",
+    "observed": {
+      "structure": {
+        "has_replicate_column": false,
+        "n_rows": 2,
+        "replicate_counts": {},
+        "confirmed": false,
+        "note": "Dataset structure requires user confirmation.",
+        "type": "mixed_or_ambiguous"
+      },
+      "issues": [
+        "Duplicate identifier ('X1',) appears in rows [2, 3]"
+      ],
+      "cell_statuses": {
+        "pH": "MISSING"
+      },
+      "classifications": {
+        "pH": {
+          "category": "Not assessed",
+          "close_to_threshold": false
+        }
+      },
+      "replicate": {
+        "pH": {
+          "cv_band": null,
+          "replicate_status": "Verification Required",
+          "stats": {
+            "n_provided": 0,
+            "n_valid": 0,
+            "mean": null,
+            "median": null,
+            "sd": null,
+            "cv_pct": null,
+            "cv_note": "No valid replicate values.",
+            "min": null,
+            "max": null,
+            "range": null
+          }
+        }
+      },
+      "method_findings": [],
+      "relationship_findings": [],
+      "overall_status": "INCOMPLETE",
+      "final_decision": "Requires laboratory verification",
+      "recommended_actions": [
+        "pH: Provide the missing measurement."
+      ]
+    },
+    "error": null
+  }
+]
